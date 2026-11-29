@@ -9,33 +9,43 @@ use crate::clipboard;
 use crate::config::{Config, LogLevel};
 use crate::logging;
 use crate::state::State;
-use crate::ui::{ICON_PNG, WINDOW_TITLE, widgets};
+use crate::ui::{ICON_PNG, WINDOW_TITLE};
 
 const WINDOW_ID: &str = "colorpickle-about";
 const OPENER: &str = "xdg-open";
-const WINDOW_MARGIN: i8 = 12;
-const LOGO_SIZE: f32 = 144.0;
-/// The one gap between every row on the page, so the rhythm does not drift.
-const ROW_SPACING: f32 = 8.0;
+const WINDOW_MARGIN: i8 = 24;
+const LOGO_SIZE: f32 = 112.0;
 const NAME_FONT_SIZE: f32 = 28.0;
 const WINDOW_WIDTH: f32 = 560.0;
 /// The first-frame estimate; the measured content height takes over at once.
-const WINDOW_HEIGHT: f32 = 520.0;
-/// Title column of the path table; the value column starts after it.
-const LABEL_COLUMN_WIDTH: f32 = 76.0;
+const WINDOW_HEIGHT: f32 = 560.0;
+const MIN_WINDOW_HEIGHT: f32 = 360.0;
+/// Enough to cover pixel rounding, so a pixel of overflow cannot add a scrollbar.
+const WINDOW_SLACK: f32 = 1.0;
+/// The viewport is still being created on the frame that first measures the
+/// page, so that size request is dropped; send it again on the next frames.
+const RESIZE_RETRIES: u8 = 2;
+/// Title column of the facts table.
+const LABEL_COLUMN_WIDTH: f32 = 64.0;
+const FOOTER_FONT_SIZE: f32 = 12.0;
 const PATH_PADDING: f32 = 2.0;
+/// Top and bottom padding of a facts-table row; the main window's button padding.
+const ROW_PADDING_Y: f32 = 6.0;
 const DESCRIPTION: &str = "Linux screen color picker.";
-const SYSTEM_INFO_TITLE: &str = "System information";
-const COPY_TOOLTIP: &str = "Copy environment info";
-/// How long the copy confirmation stays under the system information header.
+const VERSION_LABEL: &str = "Version";
+const COPY_SYSTEM_INFO: &str = "Copy system information";
+const COPIED_SYSTEM_INFO: &str = "Copied system information";
+const COPY_FAILED: &str = "Copy failed";
+const COPY_TOOLTIP: &str = "Copy hardware, OS, and app information.";
+const COPY_BUTTON_HEIGHT: f32 = 26.0;
+/// How long the copy confirmation replaces the button label.
 const COPY_FEEDBACK: f64 = 2.0;
 const LOG_ROW_LABEL: &str = "Logs";
 const LOG_LEVEL_LABEL: &str = "Log level";
 const LINK_WEBSITE: &str = "Website";
 const LINK_RELEASES: &str = "Releases";
 const LINK_ISSUES: &str = "Report a bug";
-/// Kept in step with the copyright in Cargo.toml.
-const COPYRIGHT: &str = "© 2026 dcog989";
+const COPYRIGHT: &str = "© since 2026.";
 
 #[derive(Default)]
 pub struct About {
@@ -54,6 +64,8 @@ struct Panel {
     feedback: Option<(String, f64)>,
     /// The window height last requested, so it is only resized when it moves.
     height: f32,
+    /// Extra sends for the current height: the viewport drops the first one.
+    resize_retries: u8,
     level: LogLevel,
     level_changed: bool,
     close_requested: bool,
@@ -91,7 +103,8 @@ impl About {
         let mut viewport = egui::ViewportBuilder::default()
             .with_title(format!("About {WINDOW_TITLE}"))
             .with_app_id(crate::ui::APP_ID)
-            .with_inner_size([WINDOW_WIDTH, WINDOW_HEIGHT]);
+            .with_inner_size([WINDOW_WIDTH, WINDOW_HEIGHT])
+            .with_min_inner_size([WINDOW_WIDTH, MIN_WINDOW_HEIGHT]);
         let first_frame = {
             let mut panel = lock(&shared);
             if panel.logo.is_none() {
@@ -103,6 +116,10 @@ impl About {
                 panel.level_changed = false;
                 panel.feedback = None;
                 panel.close_requested = false;
+                // A reopened viewport starts at the builder size, so the
+                // measured height has to be sent again even when it is the
+                // same as the last session's.
+                panel.height = 0.0;
                 true
             } else {
                 false
@@ -164,17 +181,25 @@ fn viewport_ui(ui: &mut egui::Ui, shared: &Mutex<Panel>) {
         .inner
         .content_size;
     // The window follows the page: the identity block, the paths, and the
-    // system information section when it is expanded.
+    // copy button.
     let tallest = ctx
         .input(|input| input.viewport().monitor_size)
         .map_or(f32::INFINITY, |size| size.y);
-    let height = (content.y + 2.0 * f32::from(WINDOW_MARGIN)).min(tallest);
+    let height = (content.y + 2.0 * f32::from(WINDOW_MARGIN) + WINDOW_SLACK)
+        .max(MIN_WINDOW_HEIGHT)
+        .min(tallest)
+        .ceil();
     if (height - panel.height).abs() > 0.5 {
         panel.height = height;
+        panel.resize_retries = RESIZE_RETRIES;
+    }
+    if panel.resize_retries > 0 {
+        panel.resize_retries -= 1;
         ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(
             WINDOW_WIDTH,
-            height,
+            panel.height,
         )));
+        ctx.request_repaint();
     }
     // The panel only repaints its own window; the main window closes it and
     // saves the level.
@@ -191,10 +216,10 @@ fn lock(panel: &Mutex<Panel>) -> std::sync::MutexGuard<'_, Panel> {
 
 fn panel_ui(ui: &mut egui::Ui, panel: &mut Panel) {
     let info = panel.info.clone().unwrap_or_default();
-    // Every gap is explicit; egui's own item spacing would otherwise add to it.
-    ui.spacing_mut().item_spacing.y = 0.0;
+    // The main window's base spacing: every gap on the page is one item spacing.
+    ui.spacing_mut().item_spacing = egui::vec2(super::ITEM_SPACING, super::ITEM_SPACING);
+    let spacing = ui.spacing().item_spacing.y;
 
-    let mut feedback = None;
     ui.vertical_centered(|ui| {
         if let Some(logo) = panel.logo.as_ref() {
             ui.add(
@@ -203,79 +228,115 @@ fn panel_ui(ui: &mut egui::Ui, panel: &mut Panel) {
                     .alt_text(WINDOW_TITLE),
             );
         }
-        ui.add_space(ROW_SPACING);
         ui.label(
             egui::RichText::new(WINDOW_TITLE)
                 .size(NAME_FONT_SIZE)
                 .strong(),
         );
-        ui.add_space(ROW_SPACING);
         ui.weak(DESCRIPTION);
-        ui.add_space(ROW_SPACING);
-        ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
-        ui.add_space(ROW_SPACING);
-        feedback = links_row(ui, &info);
     });
 
-    ui.add_space(ROW_SPACING);
+    // A rule sits a base spacing clear of what it separates, so it reads as a
+    // section break rather than another row.
+    ui.add_space(spacing);
     ui.separator();
-    ui.add_space(ROW_SPACING);
 
-    for (index, (label, path, open_folder)) in paths().into_iter().enumerate() {
-        if index > 0 {
-            ui.add_space(ROW_SPACING);
-        }
-        ui.horizontal(|ui| {
-            label_column(ui, label);
-            path_value(ui, path, open_folder);
+    // Table rows stack: they are one table, not separate paragraphs.
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        fact_row(ui, VERSION_LABEL, |ui| {
+            ui.label(env!("CARGO_PKG_VERSION"));
         });
-        if label == LOG_ROW_LABEL {
-            ui.add_space(ROW_SPACING);
-            ui.horizontal(|ui| {
-                label_column(ui, LOG_LEVEL_LABEL);
-                panel.level_changed |= log_level_combo(ui, &mut panel.level);
-            });
+        for (label, path, open_folder) in paths() {
+            fact_row(ui, label, |ui| path_value(ui, path, open_folder));
+            if label == LOG_ROW_LABEL {
+                fact_row(ui, LOG_LEVEL_LABEL, |ui| {
+                    panel.level_changed |= log_level_combo(ui, &mut panel.level);
+                });
+            }
         }
-    }
+    });
 
-    ui.add_space(ROW_SPACING);
-    if system_information(ui, &info) {
-        feedback = Some(copy_environment_info(&info));
-    }
-    if let Some(message) = feedback {
-        let now = ui.ctx().input(|input| input.time);
-        panel.feedback = Some((message, now));
-    }
-    feedback_message(ui, &mut panel.feedback);
-
-    ui.add_space(ROW_SPACING);
+    ui.add_space(spacing);
     ui.separator();
-    ui.add_space(ROW_SPACING);
+    ui.add_space(spacing);
     ui.vertical_centered(|ui| {
-        ui.weak(format!("{} · {COPYRIGHT}", env!("CARGO_PKG_LICENSE")));
+        copy_system_information(ui, &info, &mut panel.feedback);
+    });
+
+    links_row(ui);
+    ui.vertical_centered(|ui| {
+        ui.label(
+            egui::RichText::new(format!(
+                "{WINDOW_TITLE} {COPYRIGHT} {}",
+                env!("CARGO_PKG_LICENSE")
+            ))
+            .size(FOOTER_FONT_SIZE)
+            .color(ui.visuals().weak_text_color()),
+        );
     });
 }
 
-/// The copy confirmation under the header, cleared after `COPY_FEEDBACK`.
-fn feedback_message(ui: &mut egui::Ui, feedback: &mut Option<(String, f64)>) {
-    let Some((message, at)) = feedback.clone() else {
-        return;
-    };
-    let elapsed = ui.ctx().input(|input| input.time) - at;
-    if elapsed < COPY_FEEDBACK {
-        ui.add_space(ROW_SPACING);
-        ui.weak(message);
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_secs_f64(COPY_FEEDBACK - elapsed));
-    } else {
+/// One facts-table row: a muted label column, then the value.
+fn fact_row(ui: &mut egui::Ui, label: &str, value: impl FnOnce(&mut egui::Ui)) {
+    let height = ui.text_style_height(&egui::TextStyle::Body) + 2.0 * ROW_PADDING_Y;
+    ui.horizontal(|ui| {
+        ui.set_min_height(height);
+        label_column(ui, label);
+        value(ui);
+    });
+}
+
+/// The copy confirmation replaces the button label for a moment, like Cliptoo.
+fn copy_system_information(ui: &mut egui::Ui, info: &str, feedback: &mut Option<(String, f64)>) {
+    let now = ui.ctx().input(|input| input.time);
+    let status = feedback
+        .as_ref()
+        .filter(|(_, at)| now - at < COPY_FEEDBACK)
+        .map(|(message, _)| message.clone());
+    if feedback
+        .as_ref()
+        .is_some_and(|(_, at)| now - at >= COPY_FEEDBACK)
+    {
         *feedback = None;
     }
+
+    let label = status.as_deref().unwrap_or(COPY_SYSTEM_INFO);
+    let response = ui
+        .add(
+            egui::Button::new(label)
+                .min_size(egui::vec2(reserved_copy_width(ui), COPY_BUTTON_HEIGHT)),
+        )
+        .on_hover_text(COPY_TOOLTIP);
+    if response.clicked() {
+        *feedback = Some((copy_environment_info(info), now));
+    }
+    if let Some((_, at)) = feedback.as_ref() {
+        let remaining = COPY_FEEDBACK - (now - at);
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_secs_f64(remaining.max(0.0)));
+    }
 }
 
-/// The title column: every value in the table starts at the same x.
+/// Room for the longest label the button can carry, so it never resizes.
+fn reserved_copy_width(ui: &egui::Ui) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let widest = [COPY_SYSTEM_INFO, COPIED_SYSTEM_INFO, COPY_FAILED]
+        .into_iter()
+        .map(|label| {
+            ui.painter()
+                .layout_no_wrap(label.to_owned(), font.clone(), egui::Color32::PLACEHOLDER)
+                .size()
+                .x
+        })
+        .fold(0.0, f32::max);
+    widest + 2.0 * ui.spacing().button_padding.x
+}
+
+/// The title column: every value in the facts table starts at the same x.
 fn label_column(ui: &mut egui::Ui, text: &str) {
     let font = egui::TextStyle::Body.resolve(ui.style());
-    let color = ui.visuals().strong_text_color();
+    let color = ui.visuals().weak_text_color();
     let galley = ui.painter().layout_no_wrap(text.to_owned(), font, color);
     let width = galley.size().x.max(LABEL_COLUMN_WIDTH);
     let (rect, _) =
@@ -283,8 +344,8 @@ fn label_column(ui: &mut egui::Ui, text: &str) {
     ui.painter().galley(rect.left_top(), galley, color);
 }
 
-/// Centred like the version, and each link names its destination on hover.
-fn links_row(ui: &mut egui::Ui, info: &str) -> Option<String> {
+/// Centred like the tagline, and each link names its destination on hover.
+fn links_row(ui: &mut egui::Ui) {
     let repository = env!("CARGO_PKG_REPOSITORY");
     let links = [
         (LINK_WEBSITE, repository.to_owned()),
@@ -303,55 +364,18 @@ fn links_row(ui: &mut egui::Ui, info: &str) -> Option<String> {
         })
         .sum::<f32>()
         + ui.spacing().item_spacing.x * (links.len() - 1) as f32;
+    // The leading spacer is an item too, so the row is one gap wider than the
+    // links; without it the centring sits half a gap right of true.
+    let width = width + ui.spacing().item_spacing.x;
 
-    let mut feedback = None;
     ui.horizontal(|ui| {
         ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
         for (label, url) in links {
             if ui.link(label).on_hover_text(url.as_str()).clicked() {
-                if label == LINK_ISSUES {
-                    feedback = Some(copy_environment_info(info));
-                }
                 open_url(&url);
             }
         }
     });
-    feedback
-}
-
-/// The header toggles the section; its copy button sits at the right edge.
-fn system_information(ui: &mut egui::Ui, info: &str) -> bool {
-    let id = ui.make_persistent_id(SYSTEM_INFO_TITLE);
-    let mut state =
-        egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false);
-    let mut toggled = false;
-    let mut copied = false;
-
-    ui.horizontal(|ui| {
-        let (_, arrow) = ui.allocate_exact_size(
-            egui::vec2(ui.spacing().indent, ui.spacing().icon_width),
-            egui::Sense::click(),
-        );
-        let arrow = arrow.on_hover_cursor(egui::CursorIcon::PointingHand);
-        let openness = if state.is_open() { 1.0 } else { 0.0 };
-        egui::collapsing_header::paint_default_icon(ui, openness, &arrow);
-        let title = ui
-            .add(egui::Label::new(SYSTEM_INFO_TITLE).sense(egui::Sense::click()))
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
-        toggled = arrow.clicked() || title.clicked();
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            copied = widgets::copy_button(ui, COPY_TOOLTIP);
-        });
-    });
-    if toggled {
-        state.toggle(ui);
-    }
-    if state.is_open() {
-        ui.add_space(ROW_SPACING);
-        ui.indent(id, |ui| ui.label(info));
-    }
-    state.store(ui.ctx());
-    copied
 }
 
 /// Ctrl+C on the panel copies the same text as the button, so the action is
@@ -365,8 +389,11 @@ fn copy_shortcut(ctx: &egui::Context) -> bool {
 /// other copy: the text outlives the window.
 fn copy_environment_info(info: &str) -> String {
     match clipboard::set_text(info) {
-        Ok(()) => "Copied environment info".to_owned(),
-        Err(error) => format!("Copy failed: {error}"),
+        Ok(()) => COPIED_SYSTEM_INFO.to_owned(),
+        Err(error) => {
+            tracing::warn!(%error, "could not copy the system information");
+            COPY_FAILED.to_owned()
+        }
     }
 }
 
@@ -585,9 +612,9 @@ fn log_level_combo(ui: &mut egui::Ui, level: &mut LogLevel) -> bool {
 /// would start a second copy of the app.
 fn paths() -> [(&'static str, Option<PathBuf>, bool); 4] {
     [
+        ("Binary", std::env::current_exe().ok(), true),
         ("Config", Config::path(), false),
         ("History", State::path(), false),
-        ("Binary", std::env::current_exe().ok(), true),
         (LOG_ROW_LABEL, logging::directory(), false),
     ]
 }
