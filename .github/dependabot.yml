@@ -2,7 +2,8 @@ version: 2
 updates:
   # Rust dependencies are updated by hand with `just update`; the cargo
   # ecosystem is deliberately absent so upgrades stay deliberate.
-  - package-ecosystem: github-actions
+  - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: weekly
+      interval: "weekly"
+    open-pull-requests-limit: 10

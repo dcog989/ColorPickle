@@ -1,7 +1,7 @@
 commit-msg:
   commands:
     conventional:
-      run: just commit-check {1}
+      run: cog verify --file {1}
 
 pre-commit:
   parallel: true

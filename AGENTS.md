@@ -16,8 +16,8 @@ See `README.md` for usage, configuration, install and distribution.
 - `src/state.rs` — `State` (pick history) load/path under `$XDG_STATE_HOME`
 - `src/persistence.rs` — atomic toml load/save shared by `Config` and `State`
 - `src/logging.rs` — `tracing` subscriber: daily-rotating file log under `$XDG_STATE_HOME/colorpickle/logs` plus stderr; level from `RUST_LOG`, `--log-level` or `config.toml`
-- `src/color/mod.rs` — `ColorFormat` (hex, rgb, hsl, hsv, oklch, oklab, okhsl, p3, cmyk) and `Precision`
-- `src/color/parse.rs` — input parsing: hex, `rgb`/`hsl`/`hsv`/`oklch`/`oklab`/`okhsl`/`cmyk`, `color(display-p3 …)`, CSS color names
+- `src/color/mod.rs` — `ColorFormat` (HEX, RGB, HSL, HSV, Oklch, Oklab, Okhsl, P3, CMYK) and `Precision`
+- `src/color/parse.rs` — input parsing: HEX, `rgb`/`hsl`/`hsv`/`oklch`/`oklab`/`okhsl`/`cmyk`, `color(display-p3 …)`, CSS color names
 - `src/color/okhsl.rs` — Okhsl internal color model, backed by `palette::Okhsl`
 - `src/color/harmony.rs` — harmony swatch math; `src/color/apca.rs` — APCA contrast
 - `src/capture/` — capture backends (KWin D-Bus, `ext-image-copy-capture`, X11, XDG portal) dispatched through a function-pointer `Backend` table in `capture/mod.rs`
@@ -28,12 +28,13 @@ See `README.md` for usage, configuration, install and distribution.
 
 - Install: `just install` (needs `pkg-config`, Wayland and `libxkbcommon` development headers)
 - Dev: `just run`
-- Check lint, format and tests: `just check`
+- Check lint, format, conventions, tests and workflow lint: `just check`
 - Test: `just test`
 - Lint: `just lint`
 - Format: `just format`
 - Build: `just build`
 - Package: `just package` (needs `cargo-deb`, `cargo-generate-rpm`, `linuxdeploy`)
+- Missing tools: `just doctor`
 
 ### Common Patterns
 

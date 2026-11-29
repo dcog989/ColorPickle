@@ -30,6 +30,9 @@ mkdir -p "$outdir"
 appimage_desktop="$outdir/colorpickle.desktop"
 sed 's#^Exec=/usr/bin/#Exec=#' "$root/packaging/colorpickle.desktop" > "$appimage_desktop"
 
+# linuxdeploy writes the AppImage into the CWD, so run it from the output dir:
+# an aborted build cannot leave one in the repo root.
+cd "$outdir"
 "$linuxdeploy" \
     --appdir "$appdir" \
     --executable "$root/target/release/colorpickle" \
@@ -37,7 +40,5 @@ sed 's#^Exec=/usr/bin/#Exec=#' "$root/packaging/colorpickle.desktop" > "$appimag
     --icon-file "$root/assets/colorpickle.svg" \
     --icon-file "$root/assets/colorpickle.png" \
     --output appimage
-
-find "$root" -maxdepth 1 -name 'ColorPickle*.AppImage' -exec mv {} "$outdir/" \;
 
 echo "AppImage written to $outdir"

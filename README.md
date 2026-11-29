@@ -73,21 +73,20 @@ cargo install cargo-deb cargo-generate-rpm          # deb and rpm generators
 lefthook install                                    # install the git hooks; lefthook must be on PATH
 ```
 
+`just` (the default recipe) also needs `actionlint` and `zizmor`; `just check-release` is the CI subset without them.
 Building the AppImage needs `linuxdeploy` on `PATH`, or its path in `LINUXDEPLOY`.
 
 ### Build
 
 ```sh
 just --list         # all recipes
+just doctor         # which of those tools are missing
 
-just                # verify the repo: lint, format check and tests CI runs.
+just                # everything CI checks: lint, format check, conventions, tests and workflow lint
 just build          # release build
-just check          # clippy, formatting check, tests
 just clean          # clean build artifacts
 just format         # format all files
-just lint           # clippy only
 just run            # debug build and run
-just test           # tests
 just update         # latest allowed versions; just outdated to preview
 
 just install        # install from source
