@@ -73,7 +73,7 @@ cargo install cargo-deb cargo-generate-rpm          # deb and rpm generators
 lefthook install                                    # install the git hooks; lefthook must be on PATH
 ```
 
-`just` (the default recipe) also needs `actionlint` and `zizmor`; `just check-release` is the CI subset without them.
+`just` (the default recipe) also needs `typos`, `actionlint` and `zizmor`; `just check-release` is the CI subset without them.
 Building the AppImage needs `linuxdeploy` on `PATH`, or its path in `LINUXDEPLOY`.
 
 ### Build

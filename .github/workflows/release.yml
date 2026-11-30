@@ -42,7 +42,7 @@ jobs:
           lookup-only: true
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cargo-deb,cargo-generate-rpm,just
+          tool: cargo-deb,cargo-generate-rpm,just,typos
       - name: Install build dependencies
         run: |
           sudo apt-get update

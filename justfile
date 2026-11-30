@@ -68,7 +68,7 @@ doctor:
     #!/bin/sh
     set -u
     missing=0
-    for tool in git cog actionlint zizmor cargo rustc; do
+    for tool in git cog actionlint zizmor cargo rustc typos; do
         if command -v "$tool" >/dev/null 2>&1; then
             printf 'ok      %s\n' "$tool"
         else
@@ -105,7 +105,13 @@ install: build
 #----------------------------------------------------------------------
 # Clippy, warnings as errors.
 lint:
+    typos .
     cargo clippy --locked --workspace --all-targets -- -D warnings
+
+#----------------------------------------------------------------------
+# typos over a file list, as the pre-commit hook passes it (--force-exclude keeps the _typos.toml exclusions).
+lint-typos-staged *files:
+    typos --force-exclude {{ files }}
 
 #----------------------------------------------------------------------
 # Preview dependency updates above the semver ranges.
