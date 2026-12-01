@@ -3,6 +3,24 @@
 Version history of notable project changes, using [conventional commits](https://www.conventionalcommits.org/):
 
 - - -
+## v0.15.0 - 2026-12-01
+#### Features
+- (**lint**) spell check with typos - (90f3332) - dcog989
+- (**ui**) complete colour input and name the interactive widgets - (f6b4e9f) - dcog989
+#### Build system
+- (**deps**) update eframe, zbus and lucide-icons - (4dec358) - dcog989
+- (**deps**) bump taiki-e/install-action from 2.90.8 to 2.90.11 - (52d5ce6) - dependabot[bot]
+- (**deps**) bump actions/attest-build-provenance from 2.4.0 to 4.2.2 - (77980e4) - dependabot[bot]
+- (**deps**) bump taiki-e/install-action from 2.90.3 to 2.90.8 - (ab1a1ae) - dependabot[bot]
+#### Continuous Integration
+- align the workflows, justfile and packaging with the scaffold - (406e4d5) - dcog989
+#### Refactoring
+- (**about**) refine the layout - (9a1f22d) - dcog989
+#### Miscellaneous Chores
+- create updates, docs tweaked - (066a238) - dcog989
+
+- - -
+
 ## v0.14.0 - 2026-11-27
 #### Features
 - (**ui**) keep nine history swatches - (89f6cd7) - dcog989
