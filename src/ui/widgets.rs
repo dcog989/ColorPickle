@@ -61,6 +61,7 @@ fn icon_button(
     let response = response
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(tooltip);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tooltip));
 
     if ui.is_rect_visible(rect) {
         let visuals = ui.style().interact(&response);
@@ -177,17 +178,22 @@ fn swatch(
         egui::StrokeKind::Inside,
     );
 
+    let label = format.format(color, precision);
     let response = response
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_ui(|ui| {
-            ui.label(format.format(color, precision));
+            ui.label(label.clone());
         });
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.as_str()));
 
     if closable && ui.rect_contains_pointer(rect) {
         let mark = close_mark_rect(rect);
         let close = ui
             .interact(mark, response.id.with("close"), egui::Sense::click())
             .on_hover_cursor(egui::CursorIcon::PointingHand);
+        close.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Button, true, "Remove from history")
+        });
         draw_close_mark(ui.painter(), mark, color);
         if close.clicked() {
             return Some(SwatchAction::Remove);

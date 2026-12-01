@@ -8,6 +8,7 @@ use crate::color::{ColorFormat, Precision};
 use crate::config::Config;
 use crate::logging::Logging;
 use crate::state::State;
+use crate::ui::completion;
 use crate::ui::picker::{Event, PickerController};
 use crate::ui::theme::{self, color32, contrast_color32};
 use crate::ui::widgets;
@@ -28,6 +29,7 @@ const ITEM_SPACING: f32 = 10.0;
 const INPUT_FONT_SIZE: f32 = 26.0;
 const INPUT_MARGIN_X: i8 = 12;
 const INPUT_MARGIN_Y: i8 = 10;
+const INPUT_ID: &str = "color-input";
 const MIN_WINDOW_HEIGHT: f32 = 420.0;
 const DEFAULT_HUE_DEGREES: f32 = 116.0;
 const DEFAULT_SATURATION: f32 = 0.78;
@@ -285,13 +287,17 @@ impl MainWindow {
                 ui.horizontal(|ui| {
                     open_picker |= widgets::picker_launcher(ui, input_height);
                     let reserved = input_height + ui.spacing().item_spacing.x;
-                    let response = ui.add(
-                        egui::TextEdit::singleline(&mut self.input)
-                            .font(input_font.clone())
-                            .margin(egui::Margin::symmetric(INPUT_MARGIN_X, INPUT_MARGIN_Y))
-                            .desired_width((ui.available_width() - reserved).max(0.0))
-                            .hint_text("color"),
-                    );
+                    let text_edit = egui::TextEdit::singleline(&mut self.input)
+                        .font(input_font.clone())
+                        .margin(egui::Margin::symmetric(INPUT_MARGIN_X, INPUT_MARGIN_Y))
+                        .desired_width((ui.available_width() - reserved).max(0.0))
+                        .hint_text("color");
+                    let response = egui::CompletionPopup::new(ui.make_persistent_id(INPUT_ID))
+                        .show(ui, text_edit, completion::suggestions)
+                        .text_edit
+                        .response
+                        .response
+                        .accessible_name("Color input");
                     if response.gained_focus() {
                         self.input_editing = true;
                     }
