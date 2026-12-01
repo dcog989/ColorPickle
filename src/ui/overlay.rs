@@ -131,20 +131,18 @@ impl Session {
             return texture.id();
         }
         let max_side = ctx.input(|input| input.max_texture_side).max(1);
-        if self.image.size[0] > max_side || self.image.size[1] > max_side {
+        let [width, height] = self.image.resolution();
+        if width > max_side || height > max_side {
             tracing::warn!(
-                width = self.image.size[0],
-                height = self.image.size[1],
+                width,
+                height,
                 max_side,
                 "overlay: frame exceeds the maximum texture size; downscaling"
             );
             self.image = Arc::new(downscale_to_fit(&self.image, max_side));
         }
-        tracing::debug!(
-            width = self.image.size[0],
-            height = self.image.size[1],
-            "overlay: uploading frame texture"
-        );
+        let [width, height] = self.image.resolution();
+        tracing::debug!(width, height, "overlay: uploading frame texture");
         let texture = ctx.load_texture(
             FRAME_TEXTURE,
             Arc::clone(&self.image),
@@ -157,7 +155,7 @@ impl Session {
 }
 
 fn downscale_to_fit(image: &egui::ColorImage, max_side: usize) -> egui::ColorImage {
-    let [width, height] = image.size;
+    let [width, height] = image.resolution();
     let scale = max_side as f32 / width.max(height) as f32;
     let new_width = ((width as f32 * scale).floor() as usize).clamp(1, max_side);
     let new_height = ((height as f32 * scale).floor() as usize).clamp(1, max_side);
@@ -167,7 +165,7 @@ fn downscale_to_fit(image: &egui::ColorImage, max_side: usize) -> egui::ColorIma
         let source_y = y * height / new_height;
         for x in 0..new_width {
             let source_x = x * width / new_width;
-            pixels.push(image.pixels[source_y * width + source_x]);
+            pixels.push(image.pixels()[source_y * width + source_x]);
         }
     }
     egui::ColorImage::new([new_width, new_height], pixels)
@@ -323,7 +321,7 @@ fn draw_frame(ctx: &egui::Context, session: &mut Session) -> Option<PickOutcome>
     if !session.described {
         session.described = true;
         tracing::debug!(
-            frame = ?session.image.size,
+            frame = ?session.image.resolution(),
             ?screen,
             pixels_per_point = ctx.pixels_per_point(),
             "overlay: first frame"
@@ -387,12 +385,13 @@ fn draw_frame(ctx: &egui::Context, session: &mut Session) -> Option<PickOutcome>
     };
 
     let magnifier_center = magnifier_center(screen, pointer, dragging);
+    let [frame_width, frame_height] = session.image.resolution();
     draw_magnifier(
         &painter,
         texture_id,
         magnifier_center,
         uv_at(screen, pointer),
-        egui::vec2(session.image.size[0] as f32, session.image.size[1] as f32),
+        egui::vec2(frame_width as f32, frame_height as f32),
         session.zoom,
     );
     draw_value(

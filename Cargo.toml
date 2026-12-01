@@ -52,7 +52,7 @@ directories = "6.0.0"
 # default-features = false drops links and web_screen_reader. winit's own
 # defaults (x11, wayland, rwh_06) still arrive via the direct winit dependency below.
 eframe = {
-  version = "0.37.0",
+  version = "0.38.0",
   default-features = false,
   features = [
     "default_fonts",
@@ -64,7 +64,7 @@ eframe = {
   ]
 }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
-lucide-icons = "1.83.0"
+lucide-icons = "1.85.0"
 palette = "0.7.7"
 percent-encoding = "2.3.2"
 pollster = "1.0.3"
@@ -79,7 +79,7 @@ wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
 winit = "0.30"
 x11rb = { version = "0.14", features = ["image", "randr"] }
-zbus = "6.5"
+zbus = "6.6"
 
 # Without this, Cargo walks up and attaches to any parent directory holding a Cargo.toml.
 [workspace]

@@ -3,8 +3,8 @@ use eframe::egui;
 const CHANNEL_MAX: f32 = 255.0;
 
 pub fn pixel_at(image: &egui::ColorImage, uv: egui::Pos2) -> (u32, u32) {
-    let width = image.size[0] as f32;
-    let height = image.size[1] as f32;
+    let width = image.resolution()[0] as f32;
+    let height = image.resolution()[1] as f32;
     let x = (uv.x * width).clamp(0.0, width - 1.0);
     let y = (uv.y * height).clamp(0.0, height - 1.0);
     (x as u32, y as u32)
@@ -23,13 +23,13 @@ pub fn pixel_bounds(
 /// Mean of the sRGB channels over `bounds`, in `0.0..=1.0`. Kept in `f32` so a
 /// region average keeps the sub-byte detail a whole channel would drop.
 pub fn average_srgb(image: &egui::ColorImage, bounds: (u32, u32, u32, u32)) -> [f32; 3] {
-    let width = image.size[0];
+    let width = image.resolution()[0];
     let (start_x, start_y, end_x, end_y) = bounds;
     let mut sums = [0u64; 3];
     let mut count = 0u64;
     for y in start_y..=end_y {
         let row = y as usize * width;
-        for pixel in &image.pixels[row + start_x as usize..=row + end_x as usize] {
+        for pixel in &image.pixels()[row + start_x as usize..=row + end_x as usize] {
             sums[0] += u64::from(pixel.r());
             sums[1] += u64::from(pixel.g());
             sums[2] += u64::from(pixel.b());
