@@ -3,6 +3,12 @@
 Version history of notable project changes, using [conventional commits](https://www.conventionalcommits.org/):
 
 - - -
+## v0.15.1 - 2026-12-01
+#### Bug Fixes
+- (**ci**) install just in the commit-message job - (e0eb6f7) - dcog989
+
+- - -
+
 ## v0.15.0 - 2026-12-01
 #### Features
 - (**lint**) spell check with typos - (90f3332) - dcog989
