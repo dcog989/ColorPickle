@@ -1,15 +1,14 @@
+#:schema https://docs.cocogitto.io/cog-schema.json
+
 tag_prefix = "v"
 branch_whitelist = ["main"]
 ignore_merge_commits = true
 
-# The AUR recipe is bumped by hand after the tag exists: pkgver needs the release
-# tarball's checksum, which cannot be computed before the tag is pushed.
+# The AUR recipe is bumped by hand after the tag: pkgver needs the tarball checksum.
 pre_bump_hooks = [
+  "if git remote get-url origin >/dev/null 2>&1; then git fetch --quiet origin main && git merge-base --is-ancestor origin/main HEAD; fi",
   "just check",
   "cargo set-version {{version}}",
 ]
 
-post_bump_hooks = [
-  "git push",
-  "git push origin {{version_tag}}",
-]
+post_bump_hooks = ["git push --atomic origin $(git rev-parse --abbrev-ref HEAD) v{{version}}"]
