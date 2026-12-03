@@ -4,8 +4,8 @@ set -eu
 here="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 
 if [ "$(id -u)" -ne 0 ]; then
-    echo "error: run with sudo" >&2
-    exit 1
+  echo "error: run with sudo" >&2
+  exit 1
 fi
 
 # Fixed /usr prefix: the desktop file pins Exec=/usr/bin/colorpickle, which the
@@ -16,5 +16,5 @@ install -Dm644 "$here/colorpickle.svg" /usr/share/icons/hicolor/scalable/apps/co
 install -Dm644 "$here/colorpickle.png" /usr/share/icons/hicolor/256x256/apps/colorpickle.png
 
 if command -v update-desktop-database >/dev/null 2>&1; then
-    update-desktop-database /usr/share/applications
+  update-desktop-database /usr/share/applications
 fi

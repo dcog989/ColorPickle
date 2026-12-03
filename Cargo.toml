@@ -19,10 +19,26 @@ priority = "optional"
 depends = "$auto, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libx11-6, libxcursor1, libxi6, libxrandr2, libgl1, libegl1"
 recommends = "xdg-desktop-portal"
 assets = [
-  ["target/release/colorpickle", "usr/bin/", "755"],
-  ["packaging/colorpickle.desktop", "usr/share/applications/", "644"],
-  ["assets/colorpickle.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
-  ["assets/colorpickle.png", "usr/share/icons/hicolor/256x256/apps/", "644"],
+  [
+    "target/release/colorpickle",
+    "usr/bin/",
+    "755",
+  ],
+  [
+    "packaging/colorpickle.desktop",
+    "usr/share/applications/",
+    "644",
+  ],
+  [
+    "assets/colorpickle.svg",
+    "usr/share/icons/hicolor/scalable/apps/",
+    "644",
+  ],
+  [
+    "assets/colorpickle.png",
+    "usr/share/icons/hicolor/256x256/apps/",
+    "644",
+  ],
 ]
 
 [package.metadata.generate-rpm]
@@ -51,18 +67,14 @@ clap = { version = "4.6.10", features = ["derive"] }
 directories = "6.0.0"
 # default-features = false drops links and web_screen_reader. winit's own
 # defaults (x11, wayland, rwh_06) still arrive via the direct winit dependency below.
-eframe = {
-  version = "0.38.0",
-  default-features = false,
-  features = [
-    "default_fonts",
-    "accesskit",
-    "clipboard",
-    "wayland",
-    "wgpu",
-    "x11",
-  ]
-}
+eframe = { version = "0.38.0", default-features = false, features = [
+  "default_fonts",
+  "accesskit",
+  "clipboard",
+  "wayland",
+  "wgpu",
+  "x11",
+] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 lucide-icons = "1.85.0"
 palette = "0.7.7"
@@ -85,7 +97,7 @@ zbus = "6.6"
 [workspace]
 
 [profile.dev]
-debug = 1  # line tables only: enough for backtraces, cheaper to write and link than full DWARF
+debug = 1 # line tables only: enough for backtraces, cheaper to write and link than full DWARF
 
 # Compile dependencies optimised, keep this crate's builds cheap. Covers the egui/wgpu
 # repaint path, which is unusably slow at opt-level 0.
@@ -93,7 +105,7 @@ debug = 1  # line tables only: enough for backtraces, cheaper to write and link 
 opt-level = 2
 
 [profile.dev.package.colorpickle]
-opt-level = 2  # the per-pixel loops in overlay.rs and ext_image.rs are painful at opt-level 0
+opt-level = 2 # the per-pixel loops in overlay.rs and ext_image.rs are painful at opt-level 0
 
 [profile.release]
 opt-level = 3

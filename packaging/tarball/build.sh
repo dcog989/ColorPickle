@@ -5,8 +5,8 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
 
 if ! command -v zstd >/dev/null 2>&1; then
-    echo "error: zstd not installed" >&2
-    exit 1
+  echo "error: zstd not installed" >&2
+  exit 1
 fi
 
 version="$(awk -F'"' '/^version = / { print $2; exit }' Cargo.toml)"
@@ -16,10 +16,10 @@ outdir="$root/target/tarball"
 
 build=1
 if [ "${1:-}" = "--no-build" ]; then
-    build=0
+  build=0
 fi
 if [ "$build" = 1 ]; then
-    cargo build --release --locked
+  cargo build --release --locked
 fi
 
 rm -rf "$staging"
