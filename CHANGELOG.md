@@ -3,6 +3,25 @@
 Version history of notable project changes, using [conventional commits](https://www.conventionalcommits.org/):
 
 - - -
+## v0.15.2 - 2026-12-07
+#### Bug Fixes
+- (**taplo**) match excludes in nested directories - (f747615) - dcog989
+#### Build system
+- (**deps**) bump taiki-e/install-action from 2.90.11 to 2.90.13 - (56e3bcc) - dependabot[bot]
+#### Continuous Integration
+- (**release**) disable Go module cache - (2fca961) - dcog989
+- (**release**) extract notes from the committed CHANGELOG - (95397ee) - dcog989
+- disable setup-go module cache - (7b29b28) - dcog989
+#### Miscellaneous Chores
+- (**cog**) add the cog.toml header - (a15728e) - dcog989
+- (**cog**) adopt the minimal cog.toml format - (6f27cbd) - dcog989
+- (**deps**) set dependabot commit prefix - (fe090da) - dcog989
+- updates - (2daf7e2) - dcog989
+- sync formatter setup from scaffold - (398ae8b) - dcog989
+- sync .gitignore from scaffold - (77cd76d) - dcog989
+
+- - -
+
 ## v0.15.1 - 2026-12-01
 #### Bug Fixes
 - (**ci**) install just in the commit-message job - (e0eb6f7) - dcog989
