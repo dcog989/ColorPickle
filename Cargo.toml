@@ -76,7 +76,7 @@ eframe = { version = "0.38.0", default-features = false, features = [
   "x11",
 ] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
-lucide-icons = "1.85.0"
+lucide-icons = "1.88.0"
 palette = "0.7.7"
 percent-encoding = "2.3.2"
 pollster = "1.0.3"
