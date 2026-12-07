@@ -40,7 +40,7 @@ jobs:
           cache-targets: false
           # A tag build only reads the cache; a poisoned cache must not reach a release.
           lookup-only: true
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-deb,cargo-generate-rpm,just,typos
       - name: Install build dependencies
@@ -103,7 +103,7 @@ jobs:
             echo "CHANGELOG.md is missing at ${GITHUB_REF_NAME}: run 'cog bump' before tagging" >&2
             exit 1
           fi
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: just
       - name: Generate release notes
