@@ -24,11 +24,12 @@ pub enum ColorFormat {
     Cmyk,
 }
 
-/// How many decimals each format prints. Practical rounds the hue, percentage
-/// and 8-bit channels to whole numbers; Precise keeps one decimal for the hue
-/// and two for those channels. The 0..1 perceptual channels always keep four
-/// decimals, because coarser values push saturated colours outside the gamut
-/// and the clamp then shifts them visibly.
+/// How many decimals each format prints. Practical rounds the hue, percentage,
+/// 8-bit and Okhsl channels to whole numbers or two decimals; Precise keeps one
+/// more digit for the hue and two more for the channels. The CSS perceptual
+/// spaces keep four decimals for their 0..1 channels, because coarser values
+/// push saturated colours outside the gamut. The internal value is unaffected:
+/// every format is a rounded view of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Precision {
@@ -58,6 +59,15 @@ impl Precision {
         match self {
             Self::Practical => 0,
             Self::Precise => 2,
+        }
+    }
+
+    /// Decimals for the Okhsl 0..1 channels. The CSS perceptual spaces pin
+    /// theirs at four; Okhsl is a rounded view like every other format.
+    const fn fraction(self) -> usize {
+        match self {
+            Self::Practical => 2,
+            Self::Precise => 4,
         }
     }
 }
@@ -137,9 +147,9 @@ impl ColorFormat {
             }
             Self::Okhsl => format!(
                 "okhsl({} {} {})",
-                decimals(color.hue(), OKHSL_HUE_DECIMALS),
-                decimals(color.saturation(), OKHSL_DECIMALS),
-                decimals(color.lightness(), OKHSL_DECIMALS)
+                decimals(color.hue(), precision.hue()),
+                decimals(color.saturation(), precision.fraction()),
+                decimals(color.lightness(), precision.fraction())
             ),
             Self::P3 => {
                 let p3 = DisplayP3::from_color(srgb);
@@ -179,14 +189,6 @@ const PERCEPTUAL_DECIMALS: usize = 4;
 
 /// Decimals for the Oklch hue. Whole degrees move green outside the gamut.
 const PERCEPTUAL_HUE_DECIMALS: usize = 1;
-
-/// Decimals for the Okhsl hue. This prints the internal model, and at a cusp a
-/// hue error of 1e-6 degrees still lands on a different pixel.
-const OKHSL_HUE_DECIMALS: usize = 6;
-
-/// Decimals for the Okhsl saturation and lightness. Saturation reaches just
-/// above 1 at the cusps, so neither printing nor parsing clamps it.
-const OKHSL_DECIMALS: usize = 8;
 
 fn srgb_channel(value: f32, places: usize) -> String {
     decimals(value.clamp(0.0, 1.0) * CHANNEL_MAX, places)
@@ -284,14 +286,9 @@ mod tests {
     }
 
     #[test]
-    fn perceptual_formats_keep_their_decimals_in_both_precisions() {
+    fn perceptual_formats_keep_four_decimals_in_both_precisions() {
         let color = Okhsl::from_srgb(Srgb::new(0.0, 1.0, 0.0));
-        for format in [
-            ColorFormat::Oklch,
-            ColorFormat::Oklab,
-            ColorFormat::Okhsl,
-            ColorFormat::P3,
-        ] {
+        for format in [ColorFormat::Oklch, ColorFormat::Oklab, ColorFormat::P3] {
             assert_eq!(
                 format.format(color, Precision::Practical),
                 format.format(color, Precision::Precise),
@@ -301,19 +298,16 @@ mod tests {
     }
 
     #[test]
-    fn okhsl_text_returns_the_picked_pixel() {
-        // The cusp of the blue edge is where the model loses the pixel first.
-        for bytes in [[0, 0, 242], [1, 49, 219], [0, 47, 223], [255, 0, 0]] {
-            let color = Okhsl::from_srgb8(bytes);
-            for precision in Precision::ALL {
-                let text = ColorFormat::Okhsl.format(color, precision);
-                assert_eq!(
-                    crate::color::parse::parse(&text).unwrap().to_srgb8(),
-                    bytes,
-                    "{text}"
-                );
-            }
-        }
+    fn okhsl_rounds_to_the_selected_precision() {
+        let color = Okhsl::new(116.34, 0.7875, 0.4321);
+        assert_eq!(
+            ColorFormat::Okhsl.format(color, Precision::Practical),
+            "okhsl(116 0.79 0.43)"
+        );
+        assert_eq!(
+            ColorFormat::Okhsl.format(color, Precision::Precise),
+            "okhsl(116.3 0.7875 0.4321)"
+        );
     }
 
     fn component(text: &str, index: usize) -> f32 {
