@@ -236,9 +236,12 @@ impl eframe::App for MainWindow {
                 self.about.open();
             }
         }
+        // Escape clears the field's focus before this pass runs, so read the
+        // editing state while it still describes the pass the key belongs to.
+        let input_was_editing = self.input_editing;
         let open_picker = self.show_central(ui, background, foreground, panel_width);
 
-        self.handle_shortcuts(&ctx);
+        self.handle_shortcuts(&ctx, input_was_editing);
 
         if open_picker {
             self.open_picker(&ctx);
@@ -410,9 +413,9 @@ impl MainWindow {
         open_picker
     }
 
-    fn handle_shortcuts(&mut self, ctx: &egui::Context) {
+    fn handle_shortcuts(&mut self, ctx: &egui::Context, input_was_editing: bool) {
         let keyboard_captured = ctx.egui_wants_keyboard_input();
-        if keyboard_captured || self.picker.is_busy() {
+        if keyboard_captured || input_was_editing || self.picker.is_busy() {
             return;
         }
 
