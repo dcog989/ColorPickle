@@ -304,14 +304,21 @@ impl MainWindow {
                         .margin(egui::Margin::symmetric(INPUT_MARGIN_X, INPUT_MARGIN_Y))
                         .desired_width((ui.available_width() - reserved).max(0.0))
                         .hint_text("color");
-                    let response = egui::CompletionPopup::new(ui.make_persistent_id(INPUT_ID))
+                    let output = egui::CompletionPopup::new(ui.make_persistent_id(INPUT_ID))
                         .show(ui, text_edit, completion::suggestions)
-                        .text_edit
-                        .response
-                        .response
-                        .accessible_name("Color input");
+                        .text_edit;
+                    let response = output.response.response.accessible_name("Color input");
                     if response.gained_focus() {
                         self.input_editing = true;
+                        // The field holds one whole value, so typing or pasting
+                        // after this click replaces it; a second click places
+                        // the caret for a one-digit edit.
+                        let mut state = output.state;
+                        state.cursor.set_char_range(Some(
+                            egui::text::CCursorRange::select_all_str(&self.input),
+                        ));
+                        state.store(&ctx, response.id);
+                        ctx.request_repaint();
                     }
                     if response.changed() && self.input_editing {
                         self.input_dirty = true;
