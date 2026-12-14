@@ -7,25 +7,25 @@ use image::RgbaImage;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CaptureError {
-    #[error("X11 connection failed")]
+    #[error("X11 connection failed: {0}")]
     X11Connect(#[from] x11rb::errors::ConnectError),
-    #[error("X11 capture failed")]
+    #[error("X11 capture failed: {0}")]
     X11Reply(#[from] x11rb::errors::ReplyError),
-    #[error("X11 image conversion failed")]
+    #[error("X11 image conversion failed: {0}")]
     X11Parse(#[from] x11rb::errors::ParseError),
     #[error("X11 visual {0} is unavailable")]
     X11Visual(u32),
-    #[error("portal screenshot request failed")]
+    #[error("portal screenshot request failed: {0}")]
     Portal(#[from] ashpd::Error),
-    #[error("KWin screen shot request failed")]
+    #[error("KWin screen shot request failed: {0}")]
     Dbus(#[from] zbus::Error),
     #[error("KWin screen shot reply is missing field: {0}")]
     MalformedReply(String),
     #[error("unsupported QImage format: {0}")]
     UnsupportedFormat(u32),
-    #[error("failed to read capture data")]
+    #[error("failed to read capture data: {0}")]
     Io(#[from] std::io::Error),
-    #[error("failed to decode the screenshot")]
+    #[error("failed to decode the screenshot: {0}")]
     Image(#[from] image::ImageError),
     #[error("screenshot URI is not a valid file path: {0}")]
     InvalidUri(String),
