@@ -15,9 +15,9 @@ pub struct Okhsl {
 
 impl PartialEq for Okhsl {
     fn eq(&self, other: &Self) -> bool {
-        self.hue() == other.hue()
-            && self.saturation() == other.saturation()
+        self.saturation() == other.saturation()
             && self.lightness() == other.lightness()
+            && (self.saturation() == 0.0 || self.hue() == other.hue())
     }
 }
 
@@ -122,5 +122,11 @@ mod tests {
         assert_eq!(r, g);
         assert_eq!(g, b);
         assert!((100..=140).contains(&r), "unexpected mid-gray {r}");
+    }
+
+    #[test]
+    fn greys_compare_equal_whatever_the_hue() {
+        assert_eq!(Okhsl::new(0.0, 0.0, 0.5), Okhsl::new(180.0, 0.0, 0.5));
+        assert_ne!(Okhsl::new(0.0, 0.5, 0.5), Okhsl::new(180.0, 0.5, 0.5));
     }
 }
