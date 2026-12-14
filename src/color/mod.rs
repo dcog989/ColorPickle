@@ -24,11 +24,9 @@ pub enum ColorFormat {
     Cmyk,
 }
 
-/// How many decimals each format prints. Practical rounds the hue, percentage,
-/// 8-bit and Okhsl channels to whole numbers or two decimals; Precise keeps one
-/// more digit for the hue and two more for the channels. The CSS perceptual
-/// spaces keep four decimals for their 0..1 channels, because coarser values
-/// push saturated colours outside the gamut. The internal value is unaffected:
+/// How many decimals each format prints. Practical rounds the hue and the 0..1
+/// channels to whole numbers or two decimals; Precise keeps one more digit for
+/// the hue and two more for the channels. The internal value is unaffected:
 /// every format is a rounded view of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -62,8 +60,7 @@ impl Precision {
         }
     }
 
-    /// Decimals for the Okhsl 0..1 channels. The CSS perceptual spaces pin
-    /// theirs at four; Okhsl is a rounded view like every other format.
+    /// Decimals for the 0..1 channels (Oklch, Oklab, P3, Okhsl).
     const fn fraction(self) -> usize {
         match self {
             Self::Practical => 2,
@@ -131,18 +128,18 @@ impl ColorFormat {
                 let oklch = Oklch::from_color(Oklab::from_color(srgb));
                 format!(
                     "oklch({} {} {})",
-                    decimals(oklch.l, PERCEPTUAL_DECIMALS),
-                    decimals(oklch.chroma, PERCEPTUAL_DECIMALS),
-                    decimals(oklch.hue.into_positive_degrees(), PERCEPTUAL_HUE_DECIMALS)
+                    decimals(oklch.l, precision.fraction()),
+                    decimals(oklch.chroma, precision.fraction()),
+                    decimals(oklch.hue.into_positive_degrees(), precision.hue())
                 )
             }
             Self::Oklab => {
                 let oklab = Oklab::from_color(srgb);
                 format!(
                     "oklab({} {} {})",
-                    decimals(oklab.l, PERCEPTUAL_DECIMALS),
-                    decimals(oklab.a, PERCEPTUAL_DECIMALS),
-                    decimals(oklab.b, PERCEPTUAL_DECIMALS)
+                    decimals(oklab.l, precision.fraction()),
+                    decimals(oklab.a, precision.fraction()),
+                    decimals(oklab.b, precision.fraction())
                 )
             }
             Self::Okhsl => format!(
@@ -155,9 +152,9 @@ impl ColorFormat {
                 let p3 = DisplayP3::from_color(srgb);
                 format!(
                     "color(display-p3 {} {} {})",
-                    decimals(p3.red, PERCEPTUAL_DECIMALS),
-                    decimals(p3.green, PERCEPTUAL_DECIMALS),
-                    decimals(p3.blue, PERCEPTUAL_DECIMALS)
+                    decimals(p3.red, precision.fraction()),
+                    decimals(p3.green, precision.fraction()),
+                    decimals(p3.blue, precision.fraction())
                 )
             }
             Self::Cmyk => format_cmyk(srgb, precision.channel()),
@@ -182,13 +179,6 @@ fn decimals(value: f32, places: usize) -> String {
 }
 
 const CHANNEL_MAX: f32 = 255.0;
-
-/// Decimals for the 0..1 perceptual channels (Oklch, Oklab, P3). Two moves
-/// saturated colours outside the gamut, and the clamp then shifts them.
-const PERCEPTUAL_DECIMALS: usize = 4;
-
-/// Decimals for the Oklch hue. Whole degrees move green outside the gamut.
-const PERCEPTUAL_HUE_DECIMALS: usize = 1;
 
 fn srgb_channel(value: f32, places: usize) -> String {
     decimals(value.clamp(0.0, 1.0) * CHANNEL_MAX, places)
@@ -286,15 +276,25 @@ mod tests {
     }
 
     #[test]
-    fn perceptual_formats_keep_four_decimals_in_both_precisions() {
-        let color = Okhsl::from_srgb(Srgb::new(0.0, 1.0, 0.0));
+    fn perceptual_formats_honour_precision() {
+        let color = Okhsl::from_srgb(Srgb::new(0.123, 0.456, 0.789));
         for format in [ColorFormat::Oklch, ColorFormat::Oklab, ColorFormat::P3] {
-            assert_eq!(
-                format.format(color, Precision::Practical),
-                format.format(color, Precision::Precise),
-                "{format:?}"
-            );
+            let practical = format.format(color, Precision::Practical);
+            let precise = format.format(color, Precision::Precise);
+            assert!(max_decimals(&practical) <= 2, "{format:?}: {practical}");
+            assert!(max_decimals(&precise) > 2, "{format:?}: {precise}");
         }
+    }
+
+    fn max_decimals(text: &str) -> usize {
+        text.split_whitespace()
+            .filter_map(|part| {
+                part.trim_end_matches(')')
+                    .split_once('.')
+                    .map(|(_, fraction)| fraction.len())
+            })
+            .max()
+            .unwrap_or(0)
     }
 
     #[test]
