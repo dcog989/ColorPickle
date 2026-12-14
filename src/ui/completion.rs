@@ -76,6 +76,9 @@ mod tests {
     #[test]
     fn completes_only_the_first_token() {
         assert!(!suggestions(&query("re", "re", 0)).is_empty());
+        // A later word would be completed if the start guard went missing.
+        assert!(!candidates("gree").is_empty());
+        assert!(suggestions(&query("red gree", "gree", 4)).is_empty());
         assert!(suggestions(&query("#ff0000", "ff0000", 1)).is_empty());
         assert!(suggestions(&query("rgb(255", "255", 4)).is_empty());
     }
