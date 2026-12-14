@@ -251,6 +251,9 @@ impl eframe::App for MainWindow {
         self.handle_shortcuts(&ctx, input_was_editing);
 
         if open_picker {
+            // A pick hides this window, and egui drops a deferred viewport it is
+            // not shown for, so let About close instead of returning resized.
+            self.about.close();
             self.open_picker(&ctx);
         }
 
