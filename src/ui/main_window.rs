@@ -141,6 +141,8 @@ impl MainWindow {
     fn apply_input(&mut self) {
         let Some(color) = parse::parse(&self.input) else {
             self.set_toast("Unrecognized color");
+            // Leave no text that contradicts the colour the window still shows.
+            self.input = self.config.format(self.color);
             return;
         };
         self.color = color;
