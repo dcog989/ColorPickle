@@ -57,11 +57,14 @@ pub(super) fn show(
                     })
                     .response
                     .on_hover_text("Launch mode: open main window, or start screen picker.");
+                // Menu order is alphabetical; `ALL` keeps the shortcut order.
+                let mut formats = ColorFormat::ALL;
+                formats.sort_unstable_by_key(|format| format.label());
                 egui::ComboBox::from_id_salt("default-format")
                     .height(menu_height)
                     .selected_text(config.default_format.label())
                     .show_ui(ui, |ui| {
-                        for format in ColorFormat::ALL {
+                        for format in formats {
                             if ui
                                 .selectable_value(
                                     &mut config.default_format,
