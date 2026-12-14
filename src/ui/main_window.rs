@@ -182,7 +182,6 @@ impl MainWindow {
             Event::Picked(color) => {
                 self.color = color;
                 self.history.push(color);
-                self.persist_state();
                 match clipboard::copy_color(
                     self.config.default_format,
                     color,
@@ -191,6 +190,8 @@ impl MainWindow {
                     Ok(value) => self.set_toast(format!("Picked {value}")),
                     Err(error) => self.set_toast(format!("Copy failed: {error}")),
                 }
+                // After the confirmation, so a failed save replaces it.
+                self.persist_state();
             }
             Event::Dismissed => self.set_toast("Picking cancelled"),
         }
@@ -211,7 +212,11 @@ impl eframe::App for MainWindow {
             return;
         }
 
-        if let Some(message) = self.pending_toast.take() {
+        // A toast raised before the first frame (a failed save) outranks the
+        // confirmation for the colour that triggered it.
+        if let Some(message) = self.pending_toast.take()
+            && self.toast.is_none()
+        {
             self.set_toast(message);
         }
 
