@@ -17,7 +17,7 @@ pub fn column(
     value: &mut f32,
     width: f32,
     gradient: impl Fn(f32) -> egui::Color32,
-) -> egui::Response {
+) {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = LABEL_GAP;
         let (label_rect, _) =
@@ -30,18 +30,17 @@ pub fn column(
             label_color,
         );
         let height = ui.available_height().max(MIN_HEIGHT);
-        vertical(ui, egui::vec2(width, height), value, label_color, gradient)
-    })
-    .inner
+        vertical(ui, egui::vec2(width, height), value, label_color, gradient);
+    });
 }
 
-pub fn vertical(
+fn vertical(
     ui: &mut egui::Ui,
     size: egui::Vec2,
     value: &mut f32,
     border_color: egui::Color32,
     gradient: impl Fn(f32) -> egui::Color32,
-) -> egui::Response {
+) {
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
 
     if let Some(pointer) = response.interact_pointer_pos() {
@@ -60,8 +59,6 @@ pub fn vertical(
         egui::Stroke::new(BORDER_WIDTH, border_color),
         egui::StrokeKind::Inside,
     );
-
-    response
 }
 
 fn paint_gradient(
