@@ -104,6 +104,7 @@ fn parse_function(name: &str, args: &str) -> Option<Okhsl> {
         "hsv" => parse_hsv(&values),
         "oklch" => parse_oklch(&values),
         "oklab" => parse_oklab(&values),
+        "okhsl" => parse_okhsl(&values),
         "cmyk" => parse_cmyk(&values),
         _ => None,
     }
@@ -151,6 +152,17 @@ fn parse_oklab(values: &[Value]) -> Option<Okhsl> {
         a.number(),
         b.number(),
     ))))
+}
+
+fn parse_okhsl(values: &[Value]) -> Option<Okhsl> {
+    let [hue, saturation, lightness] = three(values)?;
+    // Saturation is not clamped to 1: at the sRGB cusps the model holds it just
+    // above 1, and clamping changes the colour.
+    Some(Okhsl::new(
+        hue.number(),
+        saturation.number(),
+        lightness.fraction(),
+    ))
 }
 
 fn parse_cmyk(values: &[Value]) -> Option<Okhsl> {
@@ -239,6 +251,13 @@ mod tests {
     fn parses_function_forms() {
         assert_eq!(parse("rgb(0, 128, 255)").unwrap().to_srgb8(), [0, 128, 255]);
         assert_eq!(parse("hsv(0, 100%, 100%)").unwrap().to_srgb8(), [255, 0, 0]);
+        // A cusp: the printed saturation is just above 1 and must survive.
+        assert_eq!(
+            parse("okhsl(264.050537 1.0011884 0.35370076)")
+                .unwrap()
+                .to_srgb8(),
+            [1, 49, 219]
+        );
     }
 
     #[test]
@@ -297,7 +316,8 @@ mod tests {
         // with the coarse perceptual precision.
         for text in [
             "#ff0000", "#fcfcfc", "#0a0a0a", "#ffffff", "#000000", "#94a135", "#3f7fbf", "#7f3fbf",
-            "#00ff00", "#0000ff", "#ffff00", "#00ffff", "#ff00ff", "#edff07", "#00e2fe",
+            "#00ff00", "#0000ff", "#ffff00", "#00ffff", "#ff00ff", "#edff07", "#00e2fe", "#0000f2",
+            "#0131db", "#002fdf",
         ] {
             let color = parse(text).unwrap();
             let expected = color.to_srgb8();

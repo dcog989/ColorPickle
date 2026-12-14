@@ -12,8 +12,8 @@ Assign shortcut to launch the GUI or screen picker:
 
 - Fullscreen picker overlay with a magnified view of the area under the cursor
 - Click to pick a single pixel, or drag to select a region and pick its averaged color
-- Copy as HEX, RGB, HSL, HSV, Oklch, Oklab, P3, or CMYK
-- Keyboard shortcuts `1`–`8` copy the respective format
+- Copy as HEX, RGB, HSL, HSV, Oklch, Oklab, Okhsl, P3, or CMYK
+- Keyboard shortcuts `1`–`9` copy the respective format
 - Input any supported format, or a CSS color name to set the color
 - The main window is painted with the current color, with contrast-adjusted controls
 - Gradient Hue/Saturation/Lightness sliders
@@ -45,7 +45,7 @@ Settings live in `~/.config/colorpickle/config.toml` (or `$XDG_CONFIG_HOME/color
 
 ```toml
 launch_mode = "ui_first"     # ui_first | picker_first
-default_format = "hex"       # hex | rgb | hsl | hsv | oklch | oklab | p3 | cmyk
+default_format = "hex"       # hex | rgb | hsl | hsv | oklch | oklab | okhsl | p3 | cmyk
 precision = "practical"      # practical | precise
 zoom = "x4"                  # x2 | x4 | x8 (picker magnifier)
 log_level = "info"           # error | warn | info | debug | trace

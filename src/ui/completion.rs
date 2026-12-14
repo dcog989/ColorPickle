@@ -10,12 +10,13 @@ use palette::named;
 const MAX_SUGGESTIONS: usize = 8;
 
 /// Function forms `parse` accepts, with an argument example shown in the popup.
-const FUNCTIONS: [(&str, &str); 7] = [
+const FUNCTIONS: [(&str, &str); 8] = [
     ("rgb(", "rgb(255, 0, 0)"),
     ("hsl(", "hsl(0, 100%, 50%)"),
     ("hsv(", "hsv(0, 100%, 100%)"),
     ("oklch(", "oklch(0.7, 0.1, 0)"),
     ("oklab(", "oklab(0.7, 0.1, 0)"),
+    ("okhsl(", "okhsl(264.05 1 0.37)"),
     ("cmyk(", "cmyk(0, 100%, 100%, 0)"),
     ("color(display-p3 ", "color(display-p3 1 0 0)"),
 ];

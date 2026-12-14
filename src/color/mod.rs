@@ -19,6 +19,7 @@ pub enum ColorFormat {
     Hsv,
     Oklch,
     Oklab,
+    Okhsl,
     P3,
     Cmyk,
 }
@@ -62,13 +63,14 @@ impl Precision {
 }
 
 impl ColorFormat {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Hex,
         Self::Rgb,
         Self::Hsl,
         Self::Hsv,
         Self::Oklch,
         Self::Oklab,
+        Self::Okhsl,
         Self::P3,
         Self::Cmyk,
     ];
@@ -81,6 +83,7 @@ impl ColorFormat {
             Self::Hsv => "HSV",
             Self::Oklch => "Oklch",
             Self::Oklab => "Oklab",
+            Self::Okhsl => "Okhsl",
             Self::P3 => "P3",
             Self::Cmyk => "CMYK",
         }
@@ -132,6 +135,12 @@ impl ColorFormat {
                     decimals(oklab.b, PERCEPTUAL_DECIMALS)
                 )
             }
+            Self::Okhsl => format!(
+                "okhsl({} {} {})",
+                decimals(color.hue(), OKHSL_HUE_DECIMALS),
+                decimals(color.saturation(), OKHSL_DECIMALS),
+                decimals(color.lightness(), OKHSL_DECIMALS)
+            ),
             Self::P3 => {
                 let p3 = DisplayP3::from_color(srgb);
                 format!(
@@ -170,6 +179,14 @@ const PERCEPTUAL_DECIMALS: usize = 4;
 
 /// Decimals for the Oklch hue. Whole degrees move green outside the gamut.
 const PERCEPTUAL_HUE_DECIMALS: usize = 1;
+
+/// Decimals for the Okhsl hue. This prints the internal model, and at a cusp a
+/// hue error of 1e-6 degrees still lands on a different pixel.
+const OKHSL_HUE_DECIMALS: usize = 6;
+
+/// Decimals for the Okhsl saturation and lightness. Saturation reaches just
+/// above 1 at the cusps, so neither printing nor parsing clamps it.
+const OKHSL_DECIMALS: usize = 8;
 
 fn srgb_channel(value: f32, places: usize) -> String {
     decimals(value.clamp(0.0, 1.0) * CHANNEL_MAX, places)
@@ -267,14 +284,35 @@ mod tests {
     }
 
     #[test]
-    fn perceptual_formats_keep_four_decimals_in_both_precisions() {
+    fn perceptual_formats_keep_their_decimals_in_both_precisions() {
         let color = Okhsl::from_srgb(Srgb::new(0.0, 1.0, 0.0));
-        for format in [ColorFormat::Oklch, ColorFormat::Oklab, ColorFormat::P3] {
+        for format in [
+            ColorFormat::Oklch,
+            ColorFormat::Oklab,
+            ColorFormat::Okhsl,
+            ColorFormat::P3,
+        ] {
             assert_eq!(
                 format.format(color, Precision::Practical),
                 format.format(color, Precision::Precise),
                 "{format:?}"
             );
+        }
+    }
+
+    #[test]
+    fn okhsl_text_returns_the_picked_pixel() {
+        // The cusp of the blue edge is where the model loses the pixel first.
+        for bytes in [[0, 0, 242], [1, 49, 219], [0, 47, 223], [255, 0, 0]] {
+            let color = Okhsl::from_srgb8(bytes);
+            for precision in Precision::ALL {
+                let text = ColorFormat::Okhsl.format(color, precision);
+                assert_eq!(
+                    crate::color::parse::parse(&text).unwrap().to_srgb8(),
+                    bytes,
+                    "{text}"
+                );
+            }
         }
     }
 
