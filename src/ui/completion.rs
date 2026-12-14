@@ -10,11 +10,10 @@ use palette::named;
 const MAX_SUGGESTIONS: usize = 8;
 
 /// Function forms `parse` accepts, with an argument example shown in the popup.
-const FUNCTIONS: [(&str, &str); 8] = [
+const FUNCTIONS: [(&str, &str); 7] = [
     ("rgb(", "rgb(255, 0, 0)"),
     ("hsl(", "hsl(0, 100%, 50%)"),
     ("hsv(", "hsv(0, 100%, 100%)"),
-    ("okhsl(", "okhsl(0, 1, 0.5)"),
     ("oklch(", "oklch(0.7, 0.1, 0)"),
     ("oklab(", "oklab(0.7, 0.1, 0)"),
     ("cmyk(", "cmyk(0, 100%, 100%, 0)"),
@@ -96,7 +95,7 @@ mod tests {
     fn functions_precede_names_and_the_list_is_capped() {
         let list = candidates("o");
         assert!(list.len() <= 8);
-        assert_eq!(list[0].insert, "okhsl(");
+        assert_eq!(list[0].insert, "oklch(");
         assert!(list.iter().any(|suggestion| suggestion.insert == "olive"));
     }
 

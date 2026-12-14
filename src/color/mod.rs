@@ -19,16 +19,15 @@ pub enum ColorFormat {
     Hsv,
     Oklch,
     Oklab,
-    Okhsl,
     P3,
     Cmyk,
 }
 
-/// How many decimals each format prints. Mirrors Color-Picker-Palette: precise
-/// keeps decimals (two for the percentage and 8-bit channels, one for the hue
-/// in degrees, four for the 0..1 perceptual channels), practical rounds to
-/// whole numbers (two for the perceptual channels, whose 0..1 scale would
-/// otherwise collapse).
+/// How many decimals each format prints. Practical rounds the hue, percentage
+/// and 8-bit channels to whole numbers; Precise keeps one decimal for the hue
+/// and two for those channels. The 0..1 perceptual channels always keep four
+/// decimals, because coarser values push saturated colours outside the gamut
+/// and the clamp then shifts them visibly.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Precision {
@@ -54,13 +53,6 @@ impl Precision {
         }
     }
 
-    const fn fraction(self) -> usize {
-        match self {
-            Self::Practical => 2,
-            Self::Precise => 4,
-        }
-    }
-
     const fn channel(self) -> usize {
         match self {
             Self::Practical => 0,
@@ -70,14 +62,13 @@ impl Precision {
 }
 
 impl ColorFormat {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 8] = [
         Self::Hex,
         Self::Rgb,
         Self::Hsl,
         Self::Hsv,
         Self::Oklch,
         Self::Oklab,
-        Self::Okhsl,
         Self::P3,
         Self::Cmyk,
     ];
@@ -88,7 +79,6 @@ impl ColorFormat {
             Self::Rgb => "RGB",
             Self::Hsl => "HSL",
             Self::Hsv => "HSV",
-            Self::Okhsl => "Okhsl",
             Self::Oklch => "Oklch",
             Self::Oklab => "Oklab",
             Self::P3 => "P3",
@@ -124,37 +114,31 @@ impl ColorFormat {
                     decimals(hsv.value * 100.0, precision.channel())
                 )
             }
-            Self::Okhsl => format!(
-                "okhsl({} {} {})",
-                decimals(color.hue(), precision.hue()),
-                decimals(color.saturation(), precision.fraction()),
-                decimals(color.lightness(), precision.fraction())
-            ),
             Self::Oklch => {
                 let oklch = Oklch::from_color(Oklab::from_color(srgb));
                 format!(
                     "oklch({} {} {})",
-                    decimals(oklch.l, precision.fraction()),
-                    decimals(oklch.chroma, precision.fraction()),
-                    decimals(oklch.hue.into_positive_degrees(), precision.hue())
+                    decimals(oklch.l, PERCEPTUAL_DECIMALS),
+                    decimals(oklch.chroma, PERCEPTUAL_DECIMALS),
+                    decimals(oklch.hue.into_positive_degrees(), PERCEPTUAL_HUE_DECIMALS)
                 )
             }
             Self::Oklab => {
                 let oklab = Oklab::from_color(srgb);
                 format!(
                     "oklab({} {} {})",
-                    decimals(oklab.l, precision.fraction()),
-                    decimals(oklab.a, precision.fraction()),
-                    decimals(oklab.b, precision.fraction())
+                    decimals(oklab.l, PERCEPTUAL_DECIMALS),
+                    decimals(oklab.a, PERCEPTUAL_DECIMALS),
+                    decimals(oklab.b, PERCEPTUAL_DECIMALS)
                 )
             }
             Self::P3 => {
                 let p3 = DisplayP3::from_color(srgb);
                 format!(
                     "color(display-p3 {} {} {})",
-                    decimals(p3.red, precision.fraction()),
-                    decimals(p3.green, precision.fraction()),
-                    decimals(p3.blue, precision.fraction())
+                    decimals(p3.red, PERCEPTUAL_DECIMALS),
+                    decimals(p3.green, PERCEPTUAL_DECIMALS),
+                    decimals(p3.blue, PERCEPTUAL_DECIMALS)
                 )
             }
             Self::Cmyk => format_cmyk(srgb, precision.channel()),
@@ -179,6 +163,13 @@ fn decimals(value: f32, places: usize) -> String {
 }
 
 const CHANNEL_MAX: f32 = 255.0;
+
+/// Decimals for the 0..1 perceptual channels (Oklch, Oklab, P3). Two moves
+/// saturated colours outside the gamut, and the clamp then shifts them.
+const PERCEPTUAL_DECIMALS: usize = 4;
+
+/// Decimals for the Oklch hue. Whole degrees move green outside the gamut.
+const PERCEPTUAL_HUE_DECIMALS: usize = 1;
 
 fn srgb_channel(value: f32, places: usize) -> String {
     decimals(value.clamp(0.0, 1.0) * CHANNEL_MAX, places)
@@ -276,16 +267,15 @@ mod tests {
     }
 
     #[test]
-    fn okhsl_format_honours_precision() {
-        let color = Okhsl::new(336.34, 0.287, 0.4375);
-        assert_eq!(
-            ColorFormat::Okhsl.format(color, Precision::Practical),
-            "okhsl(336 0.29 0.44)"
-        );
-        assert_eq!(
-            ColorFormat::Okhsl.format(color, Precision::Precise),
-            "okhsl(336.3 0.287 0.4375)"
-        );
+    fn perceptual_formats_keep_four_decimals_in_both_precisions() {
+        let color = Okhsl::from_srgb(Srgb::new(0.0, 1.0, 0.0));
+        for format in [ColorFormat::Oklch, ColorFormat::Oklab, ColorFormat::P3] {
+            assert_eq!(
+                format.format(color, Precision::Practical),
+                format.format(color, Precision::Precise),
+                "{format:?}"
+            );
+        }
     }
 
     fn component(text: &str, index: usize) -> f32 {

@@ -102,7 +102,6 @@ fn parse_function(name: &str, args: &str) -> Option<Okhsl> {
         "rgb" => parse_rgb(&values),
         "hsl" => parse_hsl(&values),
         "hsv" => parse_hsv(&values),
-        "okhsl" => parse_okhsl(&values),
         "oklch" => parse_oklch(&values),
         "oklab" => parse_oklab(&values),
         "cmyk" => parse_cmyk(&values),
@@ -133,15 +132,6 @@ fn parse_hsv(values: &[Value]) -> Option<Okhsl> {
         value.percentage(),
     );
     Some(Okhsl::from_srgb(Srgb::from_color(hsv)))
-}
-
-fn parse_okhsl(values: &[Value]) -> Option<Okhsl> {
-    let [hue, saturation, lightness] = three(values)?;
-    Some(Okhsl::new(
-        hue.number(),
-        saturation.fraction(),
-        lightness.fraction(),
-    ))
 }
 
 fn parse_oklch(values: &[Value]) -> Option<Okhsl> {
@@ -248,8 +238,6 @@ mod tests {
     #[test]
     fn parses_function_forms() {
         assert_eq!(parse("rgb(0, 128, 255)").unwrap().to_srgb8(), [0, 128, 255]);
-        let hue = parse("okhsl(210, 0.5, 0.5)").unwrap().hue();
-        assert!((hue - 210.0).abs() < 1.0, "hue was {hue}");
         assert_eq!(parse("hsv(0, 100%, 100%)").unwrap().to_srgb8(), [255, 0, 0]);
     }
 
@@ -271,7 +259,7 @@ mod tests {
         assert!(parse("#+f0000").is_none());
         assert!(parse("rgb(255, abc, 0)").is_none());
         assert!(parse("rgb(255, abc, 0, 0)").is_none());
-        assert!(parse("okhsl(nan, 0.5, 0.5)").is_none());
+        assert!(parse("oklch(nan, 0.1, 0)").is_none());
         assert!(parse("rgb(255, inf, 0)").is_none());
         assert!(parse("rgb(255, -infinity, 0)").is_none());
         assert!(parse("hsl(0, 0%, 1e999%)").is_none());
@@ -301,25 +289,29 @@ mod tests {
             parse("cmyk(0%, 0%, 0%, 100%)").unwrap().to_srgb8()
         );
         assert_eq!(parse("rgb(255, 0, 0)").unwrap().to_srgb8(), [255, 0, 0]);
-        assert!((parse("okhsl(0, 1, 0.5)").unwrap().saturation() - 1.0).abs() < 1e-3);
     }
 
     #[test]
     fn formats_round_trip() {
+        // Mid-tones, the six primaries, and the worst saturated colours seen
+        // with the coarse perceptual precision.
         for text in [
             "#ff0000", "#fcfcfc", "#0a0a0a", "#ffffff", "#000000", "#94a135", "#3f7fbf", "#7f3fbf",
+            "#00ff00", "#0000ff", "#ffff00", "#00ffff", "#ff00ff", "#edff07", "#00e2fe",
         ] {
             let color = parse(text).unwrap();
             let expected = color.to_srgb8();
             for format in ColorFormat::ALL {
-                let formatted = format.format(color, Precision::Precise);
-                let parsed = parse(&formatted).unwrap();
-                let actual = parsed.to_srgb8();
-                for (channel, expected_channel) in actual.iter().zip(expected.iter()) {
-                    assert!(
-                        channel.abs_diff(*expected_channel) <= ROUND_TRIP_TOLERANCE,
-                        "{format:?} round-tripped {text} {expected:?} via {formatted} to {actual:?}"
-                    );
+                for precision in Precision::ALL {
+                    let formatted = format.format(color, precision);
+                    let parsed = parse(&formatted).unwrap();
+                    let actual = parsed.to_srgb8();
+                    for (channel, expected_channel) in actual.iter().zip(expected.iter()) {
+                        assert!(
+                            channel.abs_diff(*expected_channel) <= ROUND_TRIP_TOLERANCE,
+                            "{format:?} {precision:?} round-tripped {text} {expected:?} via {formatted} to {actual:?}"
+                        );
+                    }
                 }
             }
         }
