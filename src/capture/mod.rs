@@ -231,3 +231,25 @@ pub fn compact_and_swizzle(
 
     RgbaImage::from_raw(width, height, buffer)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{PixelOrder, compact_and_swizzle};
+    use image::Rgba;
+
+    #[test]
+    fn rejects_a_buffer_shorter_than_one_stride_row() {
+        assert!(compact_and_swizzle(vec![0; 7], 2, 1, 8, PixelOrder::Rgba).is_none());
+    }
+
+    #[test]
+    fn rejects_a_stride_narrower_than_a_pixel_row() {
+        assert!(compact_and_swizzle(vec![0; 8], 3, 1, 8, PixelOrder::Rgba).is_none());
+    }
+
+    #[test]
+    fn swizzles_bgra_and_forces_opaque_alpha() {
+        let image = compact_and_swizzle(vec![30, 20, 10, 0], 1, 1, 4, PixelOrder::Bgra).unwrap();
+        assert_eq!(image.get_pixel(0, 0), &Rgba([10, 20, 30, 255]));
+    }
+}
