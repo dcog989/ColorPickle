@@ -4,7 +4,7 @@ use std::io::{PipeReader, Read};
 use image::RgbaImage;
 use zbus::{Connection, DynamicTuple, Fd, OwnedVariant, Proxy};
 
-use crate::capture::x11::{self, MonitorBounds};
+use crate::capture::x11;
 use crate::capture::{
     CaptureError, CaptureResult, OutputInfo, PixelOrder, Point, compact_and_swizzle,
 };
@@ -12,7 +12,7 @@ use crate::capture::{
 const SERVICE: &str = "org.kde.KWin.ScreenShot2";
 const PATH: &str = "/org/kde/KWin/ScreenShot2";
 const INTERFACE: &str = "org.kde.KWin.ScreenShot2";
-const METHOD_AREA: &str = "CaptureArea";
+const METHOD_SCREEN: &str = "CaptureScreen";
 const METHOD_ACTIVE_SCREEN: &str = "CaptureActiveScreen";
 
 const OPTION_NATIVE_RESOLUTION: &str = "native-resolution";
@@ -31,22 +31,29 @@ const FORMAT_RGBA8888_PREMULTIPLIED: u32 = 18;
 
 pub fn capture(cursor: Option<Point>) -> CaptureResult<(RgbaImage, OutputInfo)> {
     let monitor = cursor.and_then(x11::monitor_bounds);
-    zbus::block_on(capture_async(monitor))
+    zbus::block_on(capture_async(monitor.map(|bounds| bounds.output)))
 }
 
-async fn capture_async(monitor: Option<MonitorBounds>) -> CaptureResult<(RgbaImage, OutputInfo)> {
+async fn capture_async(monitor: Option<OutputInfo>) -> CaptureResult<(RgbaImage, OutputInfo)> {
     tracing::debug!("kwin: connecting to ScreenShot2");
     let connection = Connection::session().await?;
     let proxy = Proxy::new(&connection, SERVICE, PATH, INTERFACE).await?;
 
     // `CaptureActiveScreen` follows KWin's active output, which changes with the
-    // focused window as well as the pointer; capture the monitor the pointer is
-    // on and keep the active screen only for when XWayland cannot name it.
-    if let Some(bounds) = monitor {
-        match request_area(&proxy, bounds.rect).await {
-            Ok(image) => return Ok((image, bounds.output)),
+    // focused window as well as the pointer. Name the monitor the pointer is on
+    // instead: `CaptureArea` would need coordinates in KWin's logical layout,
+    // while XWayland reports the physical one, so a scaled setup would capture
+    // the wrong rectangle at the wrong size.
+    if let Some(output) = &monitor
+        && let Some(name) = &output.name
+    {
+        match request_screen(&proxy, name).await {
+            Ok(image) => return Ok((image, output.clone())),
             Err(error) => {
-                tracing::debug!(?error, "kwin: CaptureArea failed; trying the active screen")
+                tracing::debug!(
+                    ?error,
+                    "kwin: CaptureScreen failed; trying the active screen"
+                )
             }
         }
     }
@@ -61,11 +68,10 @@ async fn capture_async(monitor: Option<MonitorBounds>) -> CaptureResult<(RgbaIma
     ))
 }
 
-async fn request_area(proxy: &Proxy<'_>, rect: (i32, i32, u32, u32)) -> CaptureResult<RgbaImage> {
-    let (x, y, width, height) = rect;
+async fn request_screen(proxy: &Proxy<'_>, name: &str) -> CaptureResult<RgbaImage> {
     let (mut reader, writer) = std::io::pipe()?;
-    let body = DynamicTuple((x, y, width, height, options(), Fd::from(&writer)));
-    let reply: HashMap<String, OwnedVariant> = proxy.call(METHOD_AREA, &body).await?;
+    let body = DynamicTuple((name.to_owned(), options(), Fd::from(&writer)));
+    let reply: HashMap<String, OwnedVariant> = proxy.call(METHOD_SCREEN, &body).await?;
     drop(body);
     drop(writer);
     read_capture(&mut reader, &reply)
