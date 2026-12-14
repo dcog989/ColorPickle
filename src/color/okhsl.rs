@@ -1,10 +1,12 @@
 //! Internal Okhsl color model.
 //!
 //! Backed by `palette`'s `Okhsl`, a port of Björn Ottosson's reference
-//! implementation (MIT). Hue is in degrees `0..360`; saturation and lightness
-//! are in `0.0..=1.0`.
+//! implementation (MIT). Hue is in degrees `0..360`; lightness is in
+//! `0.0..=1.0`, and saturation is too, except for a hair above 1 at the sRGB
+//! cusps, where clamping it would move the picked pixel.
 
-use palette::{FromColor, IntoColor, Oklab, OklabHue, Srgb};
+use palette::convert::FromColorUnclamped;
+use palette::{FromColor, Oklab, OklabHue, Srgb};
 
 const SRGB8_MAX: f32 = 255.0;
 
@@ -37,13 +39,44 @@ impl Okhsl {
     }
 
     pub fn from_srgb(color: Srgb) -> Self {
-        Self {
-            inner: Oklab::from_color(color).into_color(),
-        }
+        // f64 and unclamped: in f32 the clamped path reports a saturation just
+        // above 1 for colours at the sRGB cusps, pulls them inside the gamut
+        // and moves the pixel by up to 49/255 (e.g. #0000F2).
+        let srgb = Srgb::new(
+            f64::from(color.red),
+            f64::from(color.green),
+            f64::from(color.blue),
+        );
+        let okhsl: palette::Okhsl<f64> =
+            palette::Okhsl::from_color_unclamped(Oklab::<f64>::from_color_unclamped(srgb));
+        let lightness = okhsl.lightness as f32;
+        // At the top of the lightness scale f64 leaves a chroma of ~1e-9, whose
+        // saturation divides out to ~0.56; the colour is white regardless, and
+        // the saturation would tint every derived colour, so drop hue and
+        // saturation alike.
+        let (hue, saturation) = if lightness >= 1.0 {
+            (0.0, 0.0)
+        } else {
+            (
+                okhsl.hue.into_positive_degrees() as f32,
+                okhsl.saturation as f32,
+            )
+        };
+        Self::new(hue, saturation, lightness)
     }
 
     pub fn to_srgb(self) -> Srgb {
-        Srgb::from_color(Oklab::from_color(self.inner))
+        let okhsl = palette::Okhsl::new(
+            OklabHue::from_degrees(f64::from(self.hue())),
+            f64::from(self.saturation()),
+            f64::from(self.lightness()),
+        );
+        let srgb: Srgb<f64> = Srgb::from_color(Oklab::<f64>::from_color_unclamped(okhsl));
+        Srgb::new(
+            srgb.red.clamp(0.0, 1.0) as f32,
+            srgb.green.clamp(0.0, 1.0) as f32,
+            srgb.blue.clamp(0.0, 1.0) as f32,
+        )
     }
 
     pub fn to_srgb8(self) -> [u8; 3] {
@@ -79,6 +112,25 @@ mod tests {
         (0.0, 1.0, 1.0),
         (1.0, 0.0, 1.0),
     ];
+
+    #[test]
+    fn cusp_colors_keep_the_picked_pixel() {
+        // Near the blue cusp the model's saturation sits a hair above 1; a
+        // clamped f32 conversion used to cost up to 49/255 here.
+        for bytes in [
+            [0, 0, 242],
+            [0, 0, 254],
+            [1, 49, 219],
+            [0, 47, 223],
+            [0, 0, 184],
+        ] {
+            assert_eq!(
+                Okhsl::from_srgb8(bytes).to_srgb8(),
+                bytes,
+                "pixel {bytes:?}"
+            );
+        }
+    }
 
     #[test]
     fn srgb_round_trips_through_okhsl() {
