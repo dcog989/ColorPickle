@@ -443,9 +443,12 @@ fn environment_info(frame: &eframe::Frame) -> String {
     if let Some(preferred) = backends.next() {
         let fallbacks: Vec<&str> = backends.collect();
         lines.push(if fallbacks.is_empty() {
-            format!("Capture: {preferred}")
+            format!("Capture backends: {preferred}")
         } else {
-            format!("Capture: {preferred} (fallbacks: {})", fallbacks.join(", "))
+            format!(
+                "Capture backends: {preferred} (fallbacks: {})",
+                fallbacks.join(", ")
+            )
         });
     }
     lines.join("\n")
