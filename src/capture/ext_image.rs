@@ -475,8 +475,17 @@ impl Dispatch<wl_output::WlOutput, ()> for State {
                     output.transform = transform;
                 }
             }
-            wl_output::Event::Mode { width, height, .. } => {
-                output.mode = Some((width, height));
+            wl_output::Event::Mode {
+                flags: WEnum::Value(flags),
+                width,
+                height,
+                ..
+            } => {
+                // Only the current mode is the output's size; the others are the
+                // other modes it accepts, in no particular order.
+                if flags.contains(wl_output::Mode::Current) {
+                    output.mode = Some((width, height));
+                }
             }
             wl_output::Event::Scale { factor } => output.scale = factor,
             wl_output::Event::Name { name } => output.name = Some(name),
