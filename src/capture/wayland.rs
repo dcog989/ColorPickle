@@ -12,10 +12,18 @@ pub fn capture(cursor: Option<Point>) -> CaptureResult<(RgbaImage, OutputInfo)> 
     let image = capture_once()?;
     Ok(match cursor.and_then(x11::monitor_bounds) {
         Some(bounds) => crop_to_monitor(image, bounds),
-        None => {
-            tracing::debug!("portal: no monitor under the pointer; keeping the whole desktop");
-            (image, OutputInfo::default())
-        }
+        // A whole-desktop frame can be shown as one monitor's screen only when
+        // the desktop holds one monitor.
+        None => match x11::monitors() {
+            Some(mut monitors) if monitors.len() == 1 => (image, monitors.swap_remove(0).output),
+            Some(_) => return Err(CaptureError::UnknownMonitor),
+            None => {
+                tracing::warn!(
+                    "portal: no monitor layout to align with; keeping the whole desktop"
+                );
+                (image, OutputInfo::default())
+            }
+        },
     })
 }
 

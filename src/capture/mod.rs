@@ -35,6 +35,8 @@ pub enum CaptureError {
     ExtImage(String),
     #[error("captured an empty frame")]
     EmptyFrame,
+    #[error("could not tell which monitor to capture")]
+    UnknownMonitor,
     #[error("no capture backend is available")]
     NoBackend,
 }
@@ -94,7 +96,9 @@ const BACKENDS: &[Backend] = &[
     Backend {
         source: CaptureSource::KWin,
         available: is_kde,
-        cursor: no_cursor,
+        // KWin's active output follows the focused window as well as the
+        // pointer, so the backend names the monitor under the cursor itself.
+        cursor: x11::pointer_position,
         run: kde::capture,
     },
     Backend {
@@ -120,10 +124,6 @@ const BACKENDS: &[Backend] = &[
         run: wayland::capture,
     },
 ];
-
-fn no_cursor() -> Option<Point> {
-    None
-}
 
 /// Backends whose preconditions hold, in the order they are tried.
 pub fn available_sources() -> Vec<CaptureSource> {

@@ -29,42 +29,89 @@ pub struct MonitorBounds {
     pub output: OutputInfo,
 }
 
+/// One active RandR monitor: its root-window rectangle and identity.
+#[derive(Debug, Clone)]
+pub struct Monitor {
+    pub rect: (i32, i32, u32, u32),
+    pub output: OutputInfo,
+}
+
+/// Every active monitor, or `None` when the server cannot be asked.
+pub fn monitors() -> Option<Vec<Monitor>> {
+    let (connection, screen_num) = x11rb::connect(None).ok()?;
+    let screen = connection.setup().roots.get(screen_num)?;
+    monitors_of(&connection, screen.root)
+}
+
 /// Monitor containing `point`, plus the whole-desktop size. Available on
 /// Wayland through XWayland, whose layout mirrors the compositor's.
 pub fn monitor_bounds(point: Point) -> Option<MonitorBounds> {
     let (connection, screen_num) = x11rb::connect(None).ok()?;
     let screen = connection.setup().roots.get(screen_num)?;
-    let (rect, output) = monitor_at(&connection, screen.root, point)?;
+    let monitor = monitors_of(&connection, screen.root)?
+        .into_iter()
+        .find(|monitor| contains(monitor.rect, point))?;
     Some(MonitorBounds {
-        rect: (
-            i32::from(rect.0),
-            i32::from(rect.1),
-            u32::from(rect.2),
-            u32::from(rect.3),
-        ),
+        rect: monitor.rect,
         desktop: (
             u32::from(screen.width_in_pixels),
             u32::from(screen.height_in_pixels),
         ),
-        output,
+        output: monitor.output,
     })
+}
+
+/// The monitor to capture: the one under `cursor`, else the only monitor there
+/// is. `None` when several monitors exist and none contains the pointer.
+fn select_monitor(monitors: &[Monitor], cursor: Option<Point>) -> Option<Monitor> {
+    let found = cursor.and_then(|point| {
+        monitors
+            .iter()
+            .find(|monitor| contains(monitor.rect, point))
+    });
+    match found {
+        Some(monitor) => Some(monitor.clone()),
+        None if monitors.len() == 1 => Some(monitors[0].clone()),
+        None => None,
+    }
+}
+
+fn contains(rect: (i32, i32, u32, u32), point: Point) -> bool {
+    let (x, y, width, height) = rect;
+    point.x >= x && point.x < x + width as i32 && point.y >= y && point.y < y + height as i32
 }
 
 pub fn capture(cursor: Option<Point>) -> CaptureResult<(RgbaImage, OutputInfo)> {
     let (connection, screen_num) = x11rb::connect(None)?;
     let screen = &connection.setup().roots[screen_num];
     let root = screen.root;
-    let (x, y, width, height, output) =
-        match cursor.and_then(|point| monitor_at(&connection, root, point)) {
-            Some((rect, output)) => (rect.0, rect.1, rect.2, rect.3, output),
-            None => (
-                0,
-                0,
-                screen.width_in_pixels,
-                screen.height_in_pixels,
-                OutputInfo::default(),
-            ),
-        };
+    let monitors = monitors_of(&connection, root);
+    let monitor = match monitors.as_deref() {
+        Some(monitors) => match select_monitor(monitors, cursor) {
+            Some(monitor) => Some(monitor),
+            None => return Err(CaptureError::UnknownMonitor),
+        },
+        // No layout to align with: a single-screen root is still the right frame.
+        None => None,
+    };
+    let (x, y, width, height, output) = match monitor {
+        // RandR reports the geometry as i16/u16, so widening it in `Monitor`
+        // and narrowing it here is exact.
+        Some(monitor) => (
+            monitor.rect.0 as i16,
+            monitor.rect.1 as i16,
+            monitor.rect.2 as u16,
+            monitor.rect.3 as u16,
+            monitor.output,
+        ),
+        None => (
+            0,
+            0,
+            screen.width_in_pixels,
+            screen.height_in_pixels,
+            OutputInfo::default(),
+        ),
+    };
 
     let (image, visual_id) = Image::get(&connection, root, x, y, width, height)?;
     let visual = screen
@@ -87,29 +134,29 @@ pub fn capture(cursor: Option<Point>) -> CaptureResult<(RgbaImage, OutputInfo)> 
     Ok((canvas, output))
 }
 
-fn monitor_at(
-    connection: &impl Connection,
-    root: Window,
-    point: Point,
-) -> Option<((i16, i16, u16, u16), OutputInfo)> {
+fn monitors_of(connection: &impl Connection, root: Window) -> Option<Vec<Monitor>> {
     let reply = randr::get_monitors(connection, root, true)
         .ok()?
         .reply()
         .ok()?;
-    let monitor = reply.monitors.iter().find(|monitor| {
-        point.x >= i32::from(monitor.x)
-            && point.x < i32::from(monitor.x) + i32::from(monitor.width)
-            && point.y >= i32::from(monitor.y)
-            && point.y < i32::from(monitor.y) + i32::from(monitor.height)
-    })?;
-    let output = OutputInfo {
-        name: atom_name(connection, monitor.name),
-        position: Some((i32::from(monitor.x), i32::from(monitor.y))),
-    };
-    Some((
-        (monitor.x, monitor.y, monitor.width, monitor.height),
-        output,
-    ))
+    Some(
+        reply
+            .monitors
+            .iter()
+            .map(|monitor| Monitor {
+                rect: (
+                    i32::from(monitor.x),
+                    i32::from(monitor.y),
+                    u32::from(monitor.width),
+                    u32::from(monitor.height),
+                ),
+                output: OutputInfo {
+                    name: atom_name(connection, monitor.name),
+                    position: Some((i32::from(monitor.x), i32::from(monitor.y))),
+                },
+            })
+            .collect(),
+    )
 }
 
 fn atom_name(connection: &impl Connection, atom: xproto::Atom) -> Option<String> {
