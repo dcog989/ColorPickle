@@ -76,12 +76,12 @@ eframe = { version = "0.38.0", default-features = false, features = [
   "x11",
 ] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
-lucide-icons = "1.88.0"
+lucide-icons = "1.91.0"
 palette = "0.7.7"
 percent-encoding = "2.3.2"
 pollster = "1.0.3"
 rustix = { version = "1", features = ["event", "fs"] }
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 thiserror = "2.0.21"
 toml = "1.2"
 tracing = "0.1.44"
