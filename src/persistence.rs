@@ -12,14 +12,26 @@ const TMP_SUFFIX: &str = ".tmp";
 static TEMPORARY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 /// Reads a TOML document from `path`, falling back to `T::default()` when the
-/// file is absent, unreadable or malformed. A malformed file is moved aside
-/// first, so the next save cannot silently overwrite what the user wrote.
+/// file is absent, unreadable or malformed. A malformed or non-UTF-8 file is
+/// moved aside first, so the next save cannot silently overwrite what the user
+/// wrote.
 pub fn load<T: Default + DeserializeOwned>(path: &Path) -> T {
     if !path.exists() {
         return T::default();
     }
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+            // Not UTF-8, so the parser never runs; keep the bytes.
+            let aside = set_aside(path);
+            tracing::warn!(
+                ?error,
+                path = %path.display(),
+                aside = %aside.display(),
+                "file is not valid UTF-8; using defaults"
+            );
+            return T::default();
+        }
         Err(error) => {
             tracing::warn!(
                 ?error,
@@ -81,7 +93,21 @@ pub fn save<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     std::fs::rename(temporary.as_path(), path)
         .with_context(|| format!("failed to replace {}", path.display()))?;
     DropGuard::dismiss(temporary);
+    flush_directory(path);
     Ok(())
+}
+
+/// Flushes the directory entry the rename created, so a power loss after a
+/// successful save cannot drop it. Best effort: the file is already replaced,
+/// and some filesystems refuse to sync a directory.
+fn flush_directory(path: &Path) {
+    let Some(directory) = path.parent() else {
+        return;
+    };
+    let result = std::fs::File::open(directory).and_then(|file| file.sync_all());
+    if let Err(error) = result {
+        tracing::debug!(?error, directory = %directory.display(), "failed to flush the directory");
+    }
 }
 
 /// A temp path unique to this write, so two processes saving at once never
@@ -142,6 +168,20 @@ mod tests {
         assert!(!path.exists());
         let aside = path.with_extension("toml.broken");
         assert_eq!(std::fs::read_to_string(&aside).unwrap(), "value = ");
+
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn moves_a_non_utf8_file_aside() {
+        let path = temporary_path("non-utf8");
+        std::fs::write(&path, b"value = \xff\n").unwrap();
+
+        assert_eq!(load::<Document>(&path), Document::default());
+        // The bytes cannot be parsed, but the next save must not overwrite them.
+        assert!(!path.exists());
+        let aside = path.with_extension("toml.broken");
+        assert_eq!(std::fs::read(&aside).unwrap(), b"value = \xff\n");
 
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
