@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use image::RgbaImage;
 use percent_encoding::percent_decode_str;
@@ -131,7 +131,16 @@ fn uri_to_path(uri: &str) -> CaptureResult<PathBuf> {
         .filter(|path| path.starts_with('/'))
         .and_then(|path| percent_decode_str(path).decode_utf8().ok())
         .ok_or_else(|| CaptureError::InvalidUri(uri.to_string()))?;
-    Ok(PathBuf::from(decoded.as_ref()))
+    let path = PathBuf::from(decoded.as_ref());
+    // `is_temporary` compares paths without resolving them, so a `..` would let
+    // a reply name a file outside temporary storage and still be deleted.
+    if path
+        .components()
+        .any(|component| component == Component::ParentDir)
+    {
+        return Err(CaptureError::InvalidUri(uri.to_string()));
+    }
+    Ok(path)
 }
 
 #[cfg(test)]
@@ -231,5 +240,6 @@ mod tests {
         assert!(uri_to_path("https://example.com/shot.png").is_err());
         assert!(uri_to_path("file://host/tmp/shot.png").is_err());
         assert!(uri_to_path("file:///tmp/bad%ff.png").is_err());
+        assert!(uri_to_path("file:///tmp/../etc/passwd").is_err());
     }
 }
