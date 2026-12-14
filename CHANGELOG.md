@@ -3,6 +3,13 @@
 Version history of notable project changes, using [conventional commits](https://www.conventionalcommits.org/):
 
 - - -
+## v0.16.1 - 2026-12-14
+#### Bug Fixes
+- (**capture**) capture the KWin monitor by name instead of a scaled-off area - (f05a044) - dcog989
+- (**color**) honour Practical/Precise in Oklch, Oklab and P3 - (c0c22d5) - dcog989
+
+- - -
+
 ## v0.16.0 - 2026-12-14
 #### Features
 - (**color**) offer Okhsl as a copy format and an input - (0b6a27f) - dcog989
