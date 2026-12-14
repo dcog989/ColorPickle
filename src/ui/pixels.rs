@@ -1,6 +1,9 @@
 use eframe::egui;
 
 const CHANNEL_MAX: f32 = 255.0;
+/// A drag can cover a whole 4K screen, and averaging that many pixels in one
+/// frame misses the frame deadline. Interim values sample at most this many.
+pub const SAMPLE_LIMIT: u32 = 250_000;
 
 pub fn pixel_at(image: &egui::ColorImage, uv: egui::Pos2) -> (u32, u32) {
     let width = image.resolution()[0] as f32;
@@ -23,13 +26,33 @@ pub fn pixel_bounds(
 /// Mean of the sRGB channels over `bounds`, in `0.0..=1.0`. Kept in `f32` so a
 /// region average keeps the sub-byte detail a whole channel would drop.
 pub fn average_srgb(image: &egui::ColorImage, bounds: (u32, u32, u32, u32)) -> [f32; 3] {
+    mean_srgb(image, bounds, 1)
+}
+
+/// [`average_srgb`] over a grid of at most [`SAMPLE_LIMIT`] pixels, for the
+/// value shown while a large region is still being dragged.
+pub fn sampled_srgb(image: &egui::ColorImage, bounds: (u32, u32, u32, u32)) -> [f32; 3] {
+    mean_srgb(image, bounds, sample_step(bounds))
+}
+
+fn sample_step(bounds: (u32, u32, u32, u32)) -> usize {
+    let (start_x, start_y, end_x, end_y) = bounds;
+    let columns = u64::from(end_x - start_x + 1);
+    let rows = u64::from(end_y - start_y + 1);
+    ((columns * rows).div_ceil(u64::from(SAMPLE_LIMIT)) as usize).max(1)
+}
+
+fn mean_srgb(image: &egui::ColorImage, bounds: (u32, u32, u32, u32), step: usize) -> [f32; 3] {
     let width = image.resolution()[0];
     let (start_x, start_y, end_x, end_y) = bounds;
     let mut sums = [0u64; 3];
     let mut count = 0u64;
-    for y in start_y..=end_y {
+    for y in (start_y..=end_y).step_by(step) {
         let row = y as usize * width;
-        for pixel in &image.pixels()[row + start_x as usize..=row + end_x as usize] {
+        for pixel in image.pixels()[row + start_x as usize..=row + end_x as usize]
+            .iter()
+            .step_by(step)
+        {
             sums[0] += u64::from(pixel.r());
             sums[1] += u64::from(pixel.g());
             sums[2] += u64::from(pixel.b());
@@ -46,7 +69,7 @@ pub fn average_srgb(image: &egui::ColorImage, bounds: (u32, u32, u32, u32)) -> [
 
 #[cfg(test)]
 mod tests {
-    use super::average_srgb;
+    use super::{average_srgb, sample_step, sampled_srgb};
     use eframe::egui::{self, Color32};
 
     const EPSILON: f32 = 1e-6;
@@ -89,5 +112,16 @@ mod tests {
             average_srgb(&image, (1, 1, 1, 1)),
             [10.0 / 255.0, 20.0 / 255.0, 30.0 / 255.0],
         );
+    }
+
+    #[test]
+    fn sampling_skips_pixels_without_moving_a_uniform_average() {
+        let side = 512;
+        let pixel = Color32::from_rgb(10, 20, 30);
+        let image = egui::ColorImage::new([side, side], vec![pixel; side * side]);
+        let bounds = (0, 0, side as u32 - 1, side as u32 - 1);
+        // 512 x 512 is above the limit, so the grid steps over rows and columns.
+        assert_eq!(sample_step(bounds), 2);
+        assert_close(sampled_srgb(&image, bounds), average_srgb(&image, bounds));
     }
 }

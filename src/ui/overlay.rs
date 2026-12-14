@@ -15,7 +15,7 @@ use crate::color::Precision;
 use crate::color::okhsl::Okhsl;
 use crate::config::{Config, Zoom};
 use crate::ui::frame_stats::FrameStats;
-use crate::ui::pixels::{average_srgb, pixel_at, pixel_bounds};
+use crate::ui::pixels::{average_srgb, pixel_at, pixel_bounds, sampled_srgb};
 use crate::ui::theme;
 
 const PICKER_TITLE: &str = "ColorPickle";
@@ -112,6 +112,7 @@ impl Session {
     /// The average of `bounds`, recomputed when the selection changes. A region
     /// is recomputed at most once per [`AVERAGE_MIN_INTERVAL_SECONDS`] unless
     /// `immediate`; a pointer probe is one lookup, so it is always immediate.
+    /// Only an immediate value is exact: an interim one may be sampled.
     fn region_color(&mut self, bounds: Bounds, now: f64, immediate: bool) -> Okhsl {
         if let Some((cached, color)) = self.cached_average {
             if cached == bounds {
@@ -121,7 +122,7 @@ impl Session {
                 return color;
             }
         }
-        let color = average_color(&self.image, bounds);
+        let color = color_of(&self.image, bounds, immediate);
         self.cached_average = Some((bounds, color));
         self.average_updated = now;
         color
@@ -620,7 +621,11 @@ fn draw_banner(painter: &egui::Painter, screen: egui::Rect) {
     );
 }
 
-fn average_color(image: &egui::ColorImage, bounds: (u32, u32, u32, u32)) -> Okhsl {
-    let [red, green, blue] = average_srgb(image, bounds);
+fn color_of(image: &egui::ColorImage, bounds: Bounds, immediate: bool) -> Okhsl {
+    let [red, green, blue] = if immediate {
+        average_srgb(image, bounds)
+    } else {
+        sampled_srgb(image, bounds)
+    };
     Okhsl::from_srgb(Srgb::new(red, green, blue))
 }
