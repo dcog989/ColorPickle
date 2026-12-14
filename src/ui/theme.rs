@@ -245,6 +245,8 @@ fn apply_color(visuals: &mut egui::Visuals, color: Okhsl) {
     // or near white. The text keeps the foreground color.
     visuals.selection.bg_fill = shade(SELECTION_SHADE);
     visuals.selection.stroke.color = foreground;
+    // The caret has its own slot; egui's dark default vanishes on pale fields.
+    visuals.text_cursor.stroke.color = foreground;
 }
 
 fn set_surfaces(
@@ -463,6 +465,20 @@ mod tests {
 
         let widget = super::shade_color(surface, foreground, super::ACTIVE_SHADE);
         assert!(widget.lightness() >= super::MIN_FILL_LIGHTNESS / 2.0);
+    }
+
+    #[test]
+    fn the_input_caret_follows_the_text_color() {
+        for lightness in [0.0, 0.5, 1.0] {
+            let color = Okhsl::new(116.0, 0.78, lightness);
+            let mut visuals = egui::Visuals::dark();
+            super::apply_color(&mut visuals, color);
+            assert_eq!(
+                visuals.text_cursor.stroke.color,
+                visuals.text_color(),
+                "lightness {lightness}"
+            );
+        }
     }
 
     #[test]
