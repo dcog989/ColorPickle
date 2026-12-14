@@ -9,6 +9,9 @@ pub(super) struct History {
     /// What the file is known to hold, so a merge can tell this window's new
     /// picks from colors another instance wrote.
     saved: Vec<Okhsl>,
+    /// Picks made since the last save, newest first. The file has not seen
+    /// them, so a merge puts them in front of its own order.
+    pending: Vec<Okhsl>,
 }
 
 impl History {
@@ -18,6 +21,7 @@ impl History {
         Self {
             saved: colors.clone(),
             colors,
+            pending: Vec::new(),
         }
     }
 
@@ -33,14 +37,19 @@ impl History {
         self.colors.retain(|existing| *existing != color);
         self.colors.insert(0, color);
         self.colors.truncate(HISTORY_LIMIT);
+        self.pending.retain(|picked| *picked != color);
+        self.pending.insert(0, color);
+        self.pending.truncate(HISTORY_LIMIT);
     }
 
     pub(super) fn clear(&mut self) {
         self.colors.clear();
+        self.pending.clear();
     }
 
     pub(super) fn remove(&mut self, color: Okhsl) {
         self.colors.retain(|existing| *existing != color);
+        self.pending.retain(|picked| *picked != color);
     }
 
     /// Merges the file another instance may have written. Picks this window
@@ -61,12 +70,7 @@ impl History {
             .copied()
             .filter(|color| !self.colors.contains(color))
             .collect();
-        let mut merged: Vec<Okhsl> = self
-            .colors
-            .iter()
-            .copied()
-            .filter(|color| !self.saved.contains(color))
-            .collect();
+        let mut merged: Vec<Okhsl> = self.pending.clone();
         for color in &on_disk {
             if !merged.contains(color) && !removed.contains(color) {
                 merged.push(*color);
@@ -80,6 +84,7 @@ impl History {
     /// Call after the history has been written, so the next merge starts from it.
     pub(super) fn mark_saved(&mut self) {
         self.saved = self.colors.clone();
+        self.pending.clear();
     }
 
     pub(super) fn colors(&self) -> &[Okhsl] {
@@ -172,5 +177,50 @@ mod tests {
         history.merge_missing(&on_disk);
 
         assert_eq!(history.colors(), [mine, theirs, old].as_slice());
+    }
+
+    #[test]
+    fn keeps_a_repicked_color_in_front() {
+        let colors = distinct_colors(3);
+        let stored: Vec<StoredColor> = colors
+            .iter()
+            .copied()
+            .map(StoredColor::from_okhsl)
+            .collect();
+        let mut history = History::from_stored(&stored);
+
+        history.push(colors[1]);
+        history.merge_missing(&stored);
+
+        assert_eq!(
+            history.colors(),
+            [colors[1], colors[0], colors[2]].as_slice()
+        );
+    }
+
+    #[test]
+    fn keeps_a_pick_the_file_capped_out() {
+        let colors = distinct_colors(4);
+        let (old, second, capped_out, theirs) = (colors[0], colors[1], colors[2], colors[3]);
+        let loaded: Vec<StoredColor> = [old, second, capped_out]
+            .iter()
+            .copied()
+            .map(StoredColor::from_okhsl)
+            .collect();
+        let mut history = History::from_stored(&loaded);
+
+        // The other instance picked `theirs`, which pushed `capped_out` off the file.
+        let on_disk: Vec<StoredColor> = [theirs, old, second]
+            .iter()
+            .copied()
+            .map(StoredColor::from_okhsl)
+            .collect();
+        history.push(capped_out);
+        history.merge_missing(&on_disk);
+
+        assert_eq!(
+            history.colors(),
+            [capped_out, theirs, old, second].as_slice()
+        );
     }
 }
