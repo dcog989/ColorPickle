@@ -25,6 +25,7 @@ const DRAG_MAGNIFIER_MARGIN: f32 = 24.0;
 const CROSSHAIR_ARM: f32 = 8.0;
 const CROSSHAIR_WIDTH: f32 = 1.0;
 const DRAG_THRESHOLD: f32 = 4.0;
+const BANNER_TEXT: &str = "picking from a static screenshot";
 const BANNER_FONT_SIZE: f32 = 14.0;
 const BANNER_TOP_MARGIN: f32 = 16.0;
 const VALUE_FONT_SIZE: f32 = 15.0;
@@ -360,6 +361,11 @@ fn draw_frame(ctx: &egui::Context, session: &mut Session) -> Option<PickOutcome>
     if primary_pressed && let Some(position) = pointer_pos {
         session.drag_anchor = Some(position);
     }
+    // The anchor must not outlive the button: a frame with no pointer position
+    // returns below, before any later cleanup could run.
+    if !primary_down && !primary_released {
+        session.drag_anchor = None;
+    }
 
     let pointer = pointer_pos?;
 
@@ -414,9 +420,6 @@ fn draw_frame(ctx: &egui::Context, session: &mut Session) -> Option<PickOutcome>
     if primary_released {
         session.drag_anchor = None;
         return Some(PickOutcome::Picked(color));
-    }
-    if !primary_down {
-        session.drag_anchor = None;
     }
     None
 }
@@ -592,12 +595,28 @@ fn draw_crosshair(painter: &egui::Painter, pointer: egui::Pos2) {
 }
 
 fn draw_banner(painter: &egui::Painter, screen: egui::Rect) {
-    painter.text(
-        egui::pos2(screen.center().x, screen.min.y + BANNER_TOP_MARGIN),
-        egui::Align2::CENTER_TOP,
-        "picking from a static screenshot",
+    let galley = painter.layout_no_wrap(
+        BANNER_TEXT.to_owned(),
         egui::FontId::proportional(BANNER_FONT_SIZE),
-        STROKE_COLOR,
+        VALUE_TEXT_COLOR,
+    );
+    let size = galley.size();
+    let chip = egui::Rect::from_min_size(
+        egui::pos2(
+            screen.center().x - size.x / 2.0 - VALUE_PADDING,
+            screen.min.y + BANNER_TOP_MARGIN,
+        ),
+        size + egui::vec2(VALUE_PADDING * 2.0, VALUE_PADDING * 2.0),
+    );
+    painter.rect_filled(
+        chip,
+        egui::CornerRadius::same(VALUE_CORNER_RADIUS),
+        VALUE_CHIP_FILL,
+    );
+    painter.galley(
+        chip.min + egui::vec2(VALUE_PADDING, VALUE_PADDING),
+        galley,
+        VALUE_TEXT_COLOR,
     );
 }
 
