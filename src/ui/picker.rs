@@ -16,7 +16,6 @@ const HIDE_SETTLE_MILLIS: u64 = 150;
 const PICKER_VIEWPORT_SALT: &str = "colorpickle-picker";
 
 pub enum Event {
-    Ready,
     CaptureFailed(String),
     ThreadStopped,
     Picked(Okhsl),
@@ -125,7 +124,7 @@ impl PickerController {
                     ));
                     // Run another frame immediately so the overlay is shown.
                     ctx.request_repaint();
-                    return Some(Event::Ready);
+                    return None;
                 }
                 Ok(CaptureUpdate::Finished(Err(error))) => {
                     tracing::warn!(%error, "picker: capture failed");

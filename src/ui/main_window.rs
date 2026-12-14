@@ -174,7 +174,6 @@ impl MainWindow {
 
     fn handle_event(&mut self, event: Event) {
         match event {
-            Event::Ready => self.set_toast("Picking from screen..."),
             Event::CaptureFailed(error) => self.set_toast(format!("Capture failed: {error}")),
             Event::ThreadStopped => self.set_toast("Capture thread stopped unexpectedly"),
             Event::Picked(color) => {
