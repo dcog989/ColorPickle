@@ -32,14 +32,14 @@ pub fn install() {
 fn sync() -> Result<()> {
     let dirs = directories::BaseDirs::new().context("no XDG data directory — is HOME set?")?;
     let applications = dirs.data_dir().join("applications");
+    let icons = dirs.data_dir().join("icons/hicolor/scalable/apps");
     let system_install = Path::new(SYSTEM_DESKTOP_FILE).exists();
 
     let Some(appimage) = running_appimage().filter(|_| !system_install) else {
-        remove_generated(&applications);
+        remove_generated(&applications, &icons, system_install);
         return Ok(());
     };
 
-    let icons = dirs.data_dir().join("icons/hicolor/scalable/apps");
     std::fs::create_dir_all(&applications)?;
     std::fs::create_dir_all(&icons)?;
     write_if_changed(&icons.join(ICON_FILE), ICON_SVG)?;
@@ -49,7 +49,6 @@ fn sync() -> Result<()> {
     if std::fs::read_to_string(&path).ok().as_deref() != Some(content.as_str()) {
         std::fs::write(&path, content.as_bytes())
             .with_context(|| format!("writing {}", path.display()))?;
-        refresh_menu(&applications);
     }
     Ok(())
 }
@@ -80,8 +79,9 @@ fn appimage_entry(appimage: &Path) -> String {
 }
 
 /// Deletes the entry only when it carries `MARKER`: a package install could
-/// otherwise be removed by a run of a different build.
-fn remove_generated(applications: &Path) {
+/// otherwise be removed by a run of a different build. A package install also
+/// retires the generated entry and its icon, or the user copy shadows both.
+fn remove_generated(applications: &Path, icons: &Path, package_installed: bool) {
     let path = applications.join(DESKTOP_FILE);
     let Ok(content) = std::fs::read_to_string(&path) else {
         return;
@@ -89,11 +89,11 @@ fn remove_generated(applications: &Path) {
     let Some(appimage) = marker_value(&content) else {
         return;
     };
-    if Path::new(appimage).is_file() {
+    if !package_installed && Path::new(appimage).is_file() {
         return;
     }
     let _ = std::fs::remove_file(&path);
-    refresh_menu(applications);
+    let _ = std::fs::remove_file(icons.join(ICON_FILE));
 }
 
 fn marker_value(content: &str) -> Option<&str> {
@@ -128,14 +128,6 @@ fn write_if_changed(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         return Ok(());
     }
     std::fs::write(path, bytes)
-}
-
-/// Rebuilds the desktop-file cache. Absent on minimal systems; KDE also
-/// refreshes through KSycoca, so a failure is not fatal.
-fn refresh_menu(applications: &Path) {
-    let _ = std::process::Command::new("update-desktop-database")
-        .arg(applications)
-        .status();
 }
 
 #[cfg(test)]
@@ -184,5 +176,54 @@ mod tests {
             "\"/opt/ColorPickle 2.AppImage\""
         );
         assert_eq!(exec_quote("/opt/a%b.AppImage"), "\"/opt/a%%b.AppImage\"");
+        assert_eq!(
+            exec_quote("/opt/a\"b`c$d\\e.AppImage"),
+            "\"/opt/a\\\"b\\`c\\$d\\\\e.AppImage\""
+        );
+    }
+
+    fn temporary_directory(name: &str) -> PathBuf {
+        let directory =
+            std::env::temp_dir().join(format!("colorpickle-desktop-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        directory
+    }
+
+    #[test]
+    fn a_package_install_retires_the_generated_entry_and_icon() {
+        let root = temporary_directory("package-install");
+        let applications = root.join("applications");
+        let icons = root.join("icons");
+        std::fs::create_dir_all(&applications).unwrap();
+        std::fs::create_dir_all(&icons).unwrap();
+        let appimage = root.join("ColorPickle.AppImage");
+        std::fs::write(&appimage, b"").unwrap();
+        std::fs::write(applications.join(DESKTOP_FILE), appimage_entry(&appimage)).unwrap();
+        std::fs::write(icons.join(ICON_FILE), ICON_SVG).unwrap();
+
+        // The AppImage still exists, so only a package install retires the entry.
+        remove_generated(&applications, &icons, false);
+        assert!(applications.join(DESKTOP_FILE).exists());
+
+        remove_generated(&applications, &icons, true);
+        assert!(!applications.join(DESKTOP_FILE).exists());
+        assert!(!icons.join(ICON_FILE).exists());
+
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn an_entry_this_app_did_not_write_is_never_removed() {
+        let root = temporary_directory("foreign-entry");
+        let applications = root.join("applications");
+        let icons = root.join("icons");
+        std::fs::create_dir_all(&applications).unwrap();
+        let path = applications.join(DESKTOP_FILE);
+        std::fs::write(&path, DESKTOP_TEMPLATE).unwrap();
+
+        remove_generated(&applications, &icons, true);
+
+        assert!(path.exists());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }
