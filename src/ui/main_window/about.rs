@@ -1,6 +1,8 @@
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use eframe::egui;
 
@@ -40,6 +42,16 @@ const COPY_TOOLTIP: &str = "Copy hardware, OS, and app information.";
 const COPY_BUTTON_HEIGHT: f32 = 26.0;
 /// How long the copy confirmation replaces the button label.
 const COPY_FEEDBACK: f64 = 2.0;
+/// `plasmashell --version` is a subprocess; a wedged shell must not freeze the window.
+const PLASMA_VERSION_TIMEOUT: Duration = Duration::from_millis(500);
+/// How often the subprocess is checked while it runs.
+const PLASMA_VERSION_POLL: Duration = Duration::from_millis(20);
+/// The build type in the copied report.
+const BUILD_PROFILE: &str = if cfg!(debug_assertions) {
+    "debug"
+} else {
+    "release"
+};
 const LOG_ROW_LABEL: &str = "Logs";
 const LOG_LEVEL_LABEL: &str = "Log level";
 const LINK_WEBSITE: &str = "Website";
@@ -58,10 +70,12 @@ pub struct About {
 #[derive(Default)]
 struct Panel {
     logo: Option<egui::TextureHandle>,
-    /// Gathered once per opening: it shells out to `plasmashell` and `lspci`.
+    /// Gathered once per opening: it shells out to `plasmashell`.
     info: Option<String>,
     /// The last copy confirmation and when it was shown.
     feedback: Option<(String, f64)>,
+    /// Why the last path or link could not be opened, until something opens.
+    open_error: Option<String>,
     /// The window height last requested, so it is only resized when it moves.
     height: f32,
     /// Extra sends for the current height: the viewport drops the first one.
@@ -115,6 +129,7 @@ impl About {
                 panel.level = config.log_level;
                 panel.level_changed = false;
                 panel.feedback = None;
+                panel.open_error = None;
                 panel.close_requested = false;
                 // A reopened viewport starts at the builder size, so the
                 // measured height has to be sent again even when it is the
@@ -158,8 +173,10 @@ impl About {
 fn viewport_ui(ui: &mut egui::Ui, shared: &Mutex<Panel>) {
     let mut panel = lock(shared);
     let ctx = ui.ctx().clone();
+    // A popup closes on Escape too, so only an Escape with nothing open closes the window.
+    let escape = ctx.input(|input| input.key_pressed(egui::Key::Escape));
     if ctx.input(|input| input.viewport().close_requested())
-        || ctx.input(|input| input.key_pressed(egui::Key::Escape))
+        || (escape && !egui::Popup::is_any_open(&ctx))
     {
         panel.close_requested = true;
     }
@@ -248,7 +265,9 @@ fn panel_ui(ui: &mut egui::Ui, panel: &mut Panel) {
             ui.label(env!("CARGO_PKG_VERSION"));
         });
         for (label, path, open_folder) in paths() {
-            fact_row(ui, label, |ui| path_value(ui, path, open_folder));
+            fact_row(ui, label, |ui| {
+                path_value(ui, path, open_folder, &mut panel.open_error);
+            });
             if label == LOG_ROW_LABEL {
                 fact_row(ui, LOG_LEVEL_LABEL, |ui| {
                     panel.level_changed |= log_level_combo(ui, &mut panel.level);
@@ -264,7 +283,16 @@ fn panel_ui(ui: &mut egui::Ui, panel: &mut Panel) {
         copy_system_information(ui, &info, &mut panel.feedback);
     });
 
-    links_row(ui);
+    links_row(ui, &mut panel.open_error);
+    if let Some(message) = &panel.open_error {
+        ui.vertical_centered(|ui| {
+            ui.label(
+                egui::RichText::new(message)
+                    .size(FOOTER_FONT_SIZE)
+                    .color(ui.visuals().warn_fg_color),
+            );
+        });
+    }
     ui.vertical_centered(|ui| {
         ui.label(
             egui::RichText::new(format!(
@@ -314,7 +342,7 @@ fn copy_system_information(ui: &mut egui::Ui, info: &str, feedback: &mut Option<
     if let Some((_, at)) = feedback.as_ref() {
         let remaining = COPY_FEEDBACK - (now - at);
         ui.ctx()
-            .request_repaint_after(std::time::Duration::from_secs_f64(remaining.max(0.0)));
+            .request_repaint_after(Duration::from_secs_f64(remaining.max(0.0)));
     }
 }
 
@@ -345,7 +373,7 @@ fn label_column(ui: &mut egui::Ui, text: &str) {
 }
 
 /// Centred like the tagline, and each link names its destination on hover.
-fn links_row(ui: &mut egui::Ui) {
+fn links_row(ui: &mut egui::Ui, open_error: &mut Option<String>) {
     let repository = env!("CARGO_PKG_REPOSITORY");
     let links = [
         (LINK_WEBSITE, repository.to_owned()),
@@ -372,7 +400,7 @@ fn links_row(ui: &mut egui::Ui) {
         ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
         for (label, url) in links {
             if ui.link(label).on_hover_text(url.as_str()).clicked() {
-                open_url(&url);
+                *open_error = open_target(std::ffi::OsStr::new(&url));
             }
         }
     });
@@ -399,7 +427,7 @@ fn copy_environment_info(info: &str) -> String {
 
 fn environment_info(frame: &eframe::Frame) -> String {
     let mut lines = vec![format!("{WINDOW_TITLE} {}", env!("CARGO_PKG_VERSION"))];
-    lines.push(format!("Build: {}", build_profile()));
+    lines.push(format!("Build: {BUILD_PROFILE}"));
     lines.push(format!("Install: {}", install_kind()));
     let os = read_os_name().unwrap_or_else(|| "unknown".to_owned());
     lines.push(format!("OS: {os} ({})", std::env::consts::ARCH));
@@ -454,14 +482,6 @@ fn environment_info(frame: &eframe::Frame) -> String {
     lines.join("\n")
 }
 
-fn build_profile() -> &'static str {
-    if cfg!(debug_assertions) {
-        "debug"
-    } else {
-        "release"
-    }
-}
-
 /// An AppImage runs from a temp mount and is denied by KWin's ScreenShot2
 /// allowlist, so this explains the most common capture report.
 /// shortcut: only the AppImage variable and the /usr prefix are checked; a
@@ -493,11 +513,30 @@ fn graphics(frame: &eframe::Frame) -> Option<String> {
 }
 
 fn plasma_version() -> Option<String> {
-    let output = Command::new("plasmashell").arg("--version").output().ok()?;
-    if !output.status.success() {
+    let mut child = Command::new("plasmashell")
+        .arg("--version")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    let deadline = Instant::now() + PLASMA_VERSION_TIMEOUT;
+    let status = loop {
+        match child.try_wait().ok()? {
+            Some(status) => break status,
+            None if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+            None => std::thread::sleep(PLASMA_VERSION_POLL),
+        }
+    };
+    if !status.success() {
         return None;
     }
-    let text = String::from_utf8(output.stdout).ok()?;
+    let mut text = String::new();
+    child.stdout.take()?.read_to_string(&mut text).ok()?;
     Some(text.split_whitespace().last()?.to_owned())
 }
 
@@ -622,7 +661,12 @@ fn paths() -> [(&'static str, Option<PathBuf>, bool); 4] {
     ]
 }
 
-fn path_value(ui: &mut egui::Ui, path: Option<PathBuf>, open_folder: bool) {
+fn path_value(
+    ui: &mut egui::Ui,
+    path: Option<PathBuf>,
+    open_folder: bool,
+    open_error: &mut Option<String>,
+) {
     let Some(path) = path else {
         ui.weak("unavailable");
         return;
@@ -662,25 +706,26 @@ fn path_value(ui: &mut egui::Ui, path: Option<PathBuf>, open_folder: bool) {
         } else {
             &path
         };
-        open_target(target.as_os_str());
+        *open_error = open_target(target.as_os_str());
     }
 }
 
-fn open_url(url: &str) {
-    open_target(std::ffi::OsStr::new(url));
-}
-
 /// One spawn-and-reap for files, folders and URLs: the opener hands off and
-/// returns.
-fn open_target(target: &std::ffi::OsStr) {
+/// returns. The message is the one to show when the opener could not start.
+fn open_target(target: &std::ffi::OsStr) -> Option<String> {
     match Command::new(OPENER).arg(target).spawn() {
         Ok(mut child) => {
             std::thread::spawn(move || {
                 let _ = child.wait();
             });
+            None
         }
         Err(error) => {
             tracing::warn!(%error, target = %Path::new(target).display(), "could not open it");
+            Some(format!(
+                "Could not open {}: {error}",
+                Path::new(target).display()
+            ))
         }
     }
 }
