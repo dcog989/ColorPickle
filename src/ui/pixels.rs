@@ -69,10 +69,14 @@ fn mean_srgb(image: &egui::ColorImage, bounds: (u32, u32, u32, u32), step: usize
 
 #[cfg(test)]
 mod tests {
-    use super::{average_srgb, sample_step, sampled_srgb};
+    use super::{average_srgb, pixel_at, pixel_bounds, sample_step, sampled_srgb};
     use eframe::egui::{self, Color32};
 
     const EPSILON: f32 = 1e-6;
+
+    fn blank(width: usize, height: usize) -> egui::ColorImage {
+        egui::ColorImage::new([width, height], vec![Color32::TRANSPARENT; width * height])
+    }
 
     fn assert_close(actual: [f32; 3], expected: [f32; 3]) {
         for (actual, expected) in actual.iter().zip(expected.iter()) {
@@ -81,6 +85,33 @@ mod tests {
                 "{actual} vs {expected}"
             );
         }
+    }
+
+    #[test]
+    fn maps_the_screen_corners_to_the_first_and_last_pixel() {
+        let image = blank(4, 3);
+        assert_eq!(pixel_at(&image, egui::pos2(0.0, 0.0)), (0, 0));
+        assert_eq!(pixel_at(&image, egui::pos2(1.0, 1.0)), (3, 2));
+    }
+
+    #[test]
+    fn normalises_a_reversed_drag() {
+        let image = blank(10, 10);
+        let forward = pixel_bounds(&image, egui::pos2(0.5, 0.5), egui::pos2(1.0, 1.0));
+        assert_eq!(forward, (5, 5, 9, 9));
+        assert_eq!(
+            pixel_bounds(&image, egui::pos2(1.0, 1.0), egui::pos2(0.5, 0.5)),
+            forward
+        );
+    }
+
+    #[test]
+    fn a_click_covers_one_pixel() {
+        let image = blank(10, 10);
+        assert_eq!(
+            pixel_bounds(&image, egui::pos2(0.5, 0.5), egui::pos2(0.5, 0.5)),
+            (5, 5, 5, 5)
+        );
     }
 
     #[test]
