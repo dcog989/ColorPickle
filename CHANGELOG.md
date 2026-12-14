@@ -3,6 +3,52 @@
 Version history of notable project changes, using [conventional commits](https://www.conventionalcommits.org/):
 
 - - -
+## v0.16.0 - 2026-12-14
+#### Features
+- (**color**) offer Okhsl as a copy format and an input - (0b6a27f) - dcog989
+#### Bug Fixes
+- (**about**) keep the window up for a popup Escape and surface a failed open - (d87cb84) - dcog989
+- (**about**) close About when a pick starts - (cd13b3d) - dcog989
+- (**capture**) take only the current wl_output mode - (6f4af6f) - dcog989
+- (**capture**) reject a portal screenshot path outside temporary storage - (ed111ed) - dcog989
+- (**capture**) capture the monitor under the pointer - (8ffeda1) - dcog989
+- (**capture**) keep the wrapped cause in capture error messages - (9515580) - dcog989
+- (**clipboard**) wait for the helper before reporting a copy - (1d82d24) - dcog989
+- (**color**) round the Okhsl text to the selected precision - (465f7a2) - dcog989
+- (**color**) keep cusp pixels through the Okhsl round trip - (78f3ae8) - dcog989
+- <span style="background-color: #d73a49; color: white; padding: 2px 6px; border-radius: 3px; font-weight: bold; font-size: 0.85em;">BREAKING</span>(**color**) round-trip every copy format for saturated colours - (c8a3b36) - dcog989
+- (**desktop-integration**) retire the generated entry when a package install appears - (5be3d67) - dcog989
+- (**history**) keep the newest pick in front after a merge - (513dc69) - dcog989
+- (**history**) let a failed save replace the pick confirmation - (4813f6b) - dcog989
+- (**history**) treat greys as one colour whatever the hue - (4c47cdf) - dcog989
+- (**overlay**) clear the drag anchor without a pointer and back the banner - (810240f) - dcog989
+- (**persistence**) back up unreadable files and flush the save directory - (e548775) - dcog989
+- (**startup**) honour --log-level early and skip state for the picker - (f53dbf7) - dcog989
+- (**theme**) paint the input caret in the text color - (79d5c7e) - dcog989
+- (**ui**) select the colour on the click that focuses the input - (01d1a33) - dcog989
+- (**ui**) restore the field when the entry does not parse - (535f663) - dcog989
+- (**ui**) keep Escape in the colour field from closing the window - (369672b) - dcog989
+#### Performance Improvements
+- (**overlay**) sample a large drag region instead of every pixel - (26b3a64) - dcog989
+#### Documentation
+- (**about**) report the capture backends - (22aa840) - dcog989
+#### Tests
+- (**capture**) cover the compaction guards - (950cb7b) - dcog989
+- (**completion**) guard the first-token rule with a later word - (6d8e525) - dcog989
+- (**pixels**) cover the pointer-to-pixel mapping - (00021cb) - dcog989
+#### Refactoring
+- (**overlay**) split the painters into a submodule - (a43b49e) - dcog989
+- (**picker**) drop the ready event, whose toast the hidden window never painted - (1e14842) - dcog989
+- (**settings**) order the format menu alphabetically - (b86903e) - dcog989
+- (**slider**) drop the unused response from column - (340d66b) - dcog989
+#### Miscellaneous Chores
+- (**deps**) bump taiki-e/install-action from 2.90.13 to 2.90.19 - (d1ff7f4) - dependabot[bot]
+- (**deps**) bump actions/setup-go from 7.0.0 to 7.1.0 - (2f7940c) - dependabot[bot]
+- (**template**) exclude .copier-answers.yml from yamlfmt - (dbb1ce3) - dcog989
+- updates - (58f9a05) - dcog989
+
+- - -
+
 ## v0.15.2 - 2026-12-07
 #### Bug Fixes
 - (**taplo**) match excludes in nested directories - (f747615) - dcog989
