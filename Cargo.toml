@@ -2,7 +2,7 @@
 name = "colorpickle"
 version = "0.16.1"
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.101"
 description = "Linux screen color picker: pick a pixel or drag-select a region, get the color in any common format, copy it."
 readme = "README.md"
 repository = "https://github.com/dcog989/ColorPickle"
@@ -67,7 +67,7 @@ clap = { version = "4.6.10", features = ["derive"] }
 directories = "6.0.0"
 # default-features = false drops links and web_screen_reader. winit's own
 # defaults (x11, wayland, rwh_06) still arrive via the direct winit dependency below.
-eframe = { version = "0.38.0", default-features = false, features = [
+eframe = { version = "0.38.1", default-features = false, features = [
   "default_fonts",
   "accesskit",
   "clipboard",
@@ -76,22 +76,22 @@ eframe = { version = "0.38.0", default-features = false, features = [
   "x11",
 ] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
-lucide-icons = "1.91.0"
+lucide-icons = "1.96.0"
 palette = "0.7.7"
 percent-encoding = "2.3.2"
 pollster = "1.0.3"
 rustix = { version = "1", features = ["event", "fs"] }
 serde = { version = "1.0.230", features = ["derive"] }
-thiserror = "2.0.21"
+thiserror = "2.0.27"
 toml = "1.2"
-tracing = "0.1.44"
-tracing-appender = "0.2.5"
-tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+tracing = "0.1.45"
+tracing-appender = "0.2.6"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
 winit = "0.30"
 x11rb = { version = "0.14", features = ["image", "randr"] }
-zbus = "6.6"
+zbus = "6.9"
 
 # Without this, Cargo walks up and attaches to any parent directory holding a Cargo.toml.
 [workspace]
