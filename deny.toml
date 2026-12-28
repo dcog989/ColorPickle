@@ -3,6 +3,9 @@
 # Workspace crates only; "unmaintained" notices for transitive deps are not
 # actionable from here.
 unmaintained = "workspace"
+# eframe -> accesskit_unix -> atspi pins zbus 5.19.1, which has no patched 5.x;
+# only the local AT-SPI accessibility bus is affected. Drop when eframe moves to zbus 6.
+ignore = ["RUSTSEC-2026-0724"]
 
 [licenses]
 allow = [
