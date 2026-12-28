@@ -3,6 +3,16 @@
 Version history of notable project changes, using [conventional commits](https://www.conventionalcommits.org/):
 
 - - -
+## v0.16.2 - 2026-12-28
+#### Bug Fixes
+- (**deps**) update zbus to 6.9 and ignore RUSTSEC-2026-0724 for accesskit's zbus 5 - (95553d0) - dcog989
+#### Miscellaneous Chores
+- (**deps**) bump taiki-e/install-action from 2.91.3 to 2.91.8 - (b00d3eb) - dependabot[bot]
+- (**deps**) bump taiki-e/install-action from 2.90.19 to 2.91.3 - (5bcf508) - dependabot[bot]
+- updates - (2b9e51d) - dcog989
+
+- - -
+
 ## v0.16.1 - 2026-12-14
 #### Bug Fixes
 - (**capture**) capture the KWin monitor by name instead of a scaled-off area - (f05a044) - dcog989
